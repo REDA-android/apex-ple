@@ -12,11 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Zero-Token Deterministic Pre-Finish Gate Suite for APEX-PLE v2.0.
+"""Zero-Token Deterministic Pre-Finish Gate Suite for APEX-PLE v3.0.
 
 Stdlib-only verifier module that audits deliverable integrity, Excel formula
-errors, unresolved placeholders, document revision authority hierarchy, and
-PLE Eq. (1) hard-gate scoring without consuming LLM tokens.
+errors, NaN/Inf/broken-numeric leaks, unresolved placeholders, IFC4 structural
+entity completeness, document revision authority hierarchy, and PLE Eq. (1)
+hard-gate scoring without consuming LLM tokens.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ import csv
 from dataclasses import asdict, dataclass
 import io
 import json
+import math
 import pathlib
 import re
 import zipfile
@@ -46,6 +48,7 @@ PLACEHOLDER_RE = re.compile(
     r"\b(?:TBD|TODO|FIXME|PLACEHOLDER)\b|\[INSERT\b|<placeholder>",
     re.IGNORECASE,
 )
+BAD_NUM_RE = re.compile(r"(?:^|[^A-Za-z0-9_])(?:NaN|nan|-?inf|Infinity)(?:[^A-Za-z0-9_]|$)")
 STRAY_PATTERNS = ("~$", ".DS_Store", ".bak", ".swp", "__pycache__")
 
 
@@ -136,15 +139,37 @@ def check_ifc(path: pathlib.Path) -> list[GateFinding]:
   findings: list[GateFinding] = []
   try:
     data = path.read_bytes()
-    head = data[:256].decode("ascii", "ignore")
+    head = data[:512].decode("ascii", "ignore")
     tail = data[-256:].decode("ascii", "ignore")
     if "ISO-10303-21;" not in head:
       findings.append(GateFinding("CRITICAL", str(path), "IFC_HEADER", "Missing ISO-10303-21; header"))
     if "END-ISO-10303-21;" not in tail:
       findings.append(GateFinding("CRITICAL", str(path), "IFC_TRUNCATED", "Missing END-ISO-10303-21; trailer"))
+    text = data.decode("utf-8", "ignore")
+    if "IFCPROJECT(" not in text.upper():
+      findings.append(GateFinding("CRITICAL", str(path), "IFC_NO_PROJECT", "Missing IFCPROJECT entity in IFC model"))
+    if "DATA;" not in text or text.count("#") < 10:
+      findings.append(GateFinding("MAJOR", str(path), "IFC_SPARSE", "IFC DATA section appears empty or incomplete"))
   except OSError as exc:
     findings.append(GateFinding("CRITICAL", str(path), "IFC_UNREADABLE", str(exc)))
   return findings
+
+
+def _scan_json_nums(obj: Any, loc: str = "$") -> list[str]:
+  bad: list[str] = []
+  if isinstance(obj, float) and (math.isnan(obj) or math.isinf(obj)):
+    bad.append(f"{loc}={obj}")
+  elif isinstance(obj, dict):
+    for k, v in obj.items():
+      bad.extend(_scan_json_nums(v, f"{loc}.{k}"))
+      if len(bad) >= 5:
+        break
+  elif isinstance(obj, list):
+    for i, v in enumerate(obj[:2000]):
+      bad.extend(_scan_json_nums(v, f"{loc}[{i}]"))
+      if len(bad) >= 5:
+        break
+  return bad
 
 
 def check_json(path: pathlib.Path) -> list[GateFinding]:
@@ -154,6 +179,9 @@ def check_json(path: pathlib.Path) -> list[GateFinding]:
     obj = json.loads(text)
     if obj in (None, {}, []):
       findings.append(GateFinding("MAJOR", str(path), "JSON_EMPTY", "JSON root object is empty"))
+    bad_nums = _scan_json_nums(obj)
+    if bad_nums:
+      findings.append(GateFinding("CRITICAL", str(path), "JSON_NAN_INF", f"Non-finite numeric values: {', '.join(bad_nums)}"))
     m = PLACEHOLDER_RE.search(text)
     if m:
       findings.append(GateFinding("MAJOR", str(path), "PLACEHOLDER_LEAK", f"Found {m.group(0)!r}"))
@@ -174,6 +202,10 @@ def check_csv(path: pathlib.Path) -> list[GateFinding]:
       for err in EXCEL_ERRORS:
         if err in joined:
           findings.append(GateFinding("CRITICAL", str(path), "CSV_ERROR_TOKEN", f"Row {r_idx}: {err}"))
+          break
+      for cell in row:
+        if cell.strip().lower() in ("nan", "inf", "-inf", "infinity"):
+          findings.append(GateFinding("CRITICAL", str(path), "CSV_NAN_INF", f"Row {r_idx} has {cell!r}"))
           break
       m = PLACEHOLDER_RE.search(joined)
       if m:
