@@ -12,22 +12,22 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""APEX-PLE v2.0: Hard-Gate-First Multi-Phase Physical Engineering Harness.
+"""APEX-PLE v3.0: Hard-Gate-First + Parametric Objective-Optimization Harness.
 
-Built on the PLE streaming/MCP/compaction engine (`engine.py`), APEX-PLE v2.0:
+Built on the PLE streaming/MCP/compaction engine (`engine.py`), APEX-PLE v3.0:
 1. Multimodal Drawing & Visual Inspection (`inspect_image`) for rendered PDF
    engineering sheets, CAD layouts, and Matplotlib verification plots.
 2. Zero-Token Deterministic Pre-Finish Gate Hook (`gate_verifier.py`): runs
    inside `/tmp/_apex_gate.py` at 0 LLM tokens to catch corrupt .xlsx/.docx/
-   .pdf/.ifc/.json/.csv files, Excel formula errors (#REF!, #DIV/0!, #VALUE!,
-   #NAME?, #N/A), and placeholder leaks (TBD/TODO/FIXME) BEFORE Stage 3 QA.
-3. Revision Authority Hierarchy enforced across Planner, Worker, and Verifier:
+   .pdf/.ifc/.json/.csv files, Excel formula errors, NaN/Inf leaks, missing
+   IFCPROJECT entities, and placeholder leaks BEFORE Stage 3 QA.
+3. Explicit Parametric Optimization Sweep (O' Maximizer): stops the Worker from
+   settling on an unoptimized naive feasible design (O' = 0 -> s = 0.40) by
+   enforcing Python discrete/LP/MILP/routing optimization while holding G = 1.
+4. Revision Authority Hierarchy enforced across Planner, Worker, and Verifier:
    AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit.
-4. KV-Cache-Locked Prefix: immutable system prompt & tool schemas (zero dynamic
-   counters in prefix) for >92% prefix cache hit rates.
-5. Adaptive Complexity Routing: fast single-pass mode for short/smoke tasks
-   (agent_timeout_sec <= 900s), and a 3-stage + Zero-Token Gate pipeline for
-   full physical engineering tasks.
+5. KV-Cache-Locked Prefix + Adaptive Complexity Routing (fast-path <= 900s,
+   3-stage + Zero-Token Gate + up to 3 adversarial QA fix rounds).
 """
 
 from __future__ import annotations
@@ -45,13 +45,13 @@ from typing import Any
 import engine
 import taskbridge
 
-MAX_IMAGE_BYTES = 4 * 1024 * 1024  # 4 MiB cap per inspected image
-MAX_FIX_ROUNDS = int(os.environ.get("APEX_MAX_FIX_ROUNDS", "2"))
+MAX_IMAGE_BYTES = 4 * 1024 * 1024
+MAX_FIX_ROUNDS = int(os.environ.get("APEX_MAX_FIX_ROUNDS", "3"))
 ENABLE_VISION = os.environ.get("APEX_ENABLE_VISION", "1") != "0"
 FAST_PATH_MAX_SEC = int(os.environ.get("APEX_FAST_PATH_MAX_SEC", "900"))
 GATE_SCRIPT_PATH = pathlib.Path(__file__).resolve().parent / "gate_verifier.py"
 
-PLAN_BUDGET_SHARE = 0.10
+PLAN_BUDGET_SHARE = 0.08
 VERIFY_RESERVE_SHARE = 0.25
 MIN_STEP_SEC = 180
 FINAL_WRAP_UP_SEC = 240
@@ -91,7 +91,7 @@ Inspect the task prompt, directory tree, project files, and available MCP tools,
 1. **Deliverables Manifest**: Exact file paths, required formats (.ifc, .xlsx, .docx, .pdf, .md, .csv), and required sections/schemas.
 2. **Revision Authority Ledger**: Identify ALL revisions, Addenda, RFIs, Field Directives, AHJ Letters, and superseded drawings. Governing authority order: `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary` (break ties by latest date). Flag any superseded values the engineer MUST NOT use.
 3. **Hard Safety & Feasibility Gates (G = 1)**: Every binding code clause, safety factor, clearance/clash tolerance, voltage/settlement/load limit, and regulatory requirement. Remember: violating EVEN ONE hard gate zeroes 60% of the score.
-4. **Design Objective (O')**: Cost, weight, efficiency, or completeness objective and governing units/standards.
+4. **Design Objective (O') & Optimization Strategy**: Identify the exact continuous/discrete objective (cost, weight, cable/pipe size, routing length, life-cycle NPV, etc.) and specify how to optimize it via Python sweep/solver after achieving G = 1.
 5. **Input Data & Drawing Inventory**: Exact filenames of drawings/PDFs, spreadsheets, CAD/IFC models, and MCP services. Note which PDFs/drawings must be rendered to PNG and visually inspected.
 6. **Programmatic Verification Plan**: Concrete Python checks the engineer must run before finishing.
 
@@ -104,13 +104,13 @@ PLE Engineering Protocol (MANDATORY):
 1. **Verify All Inputs & Revision Authority First**: Cross-check the Stage 1 Hard-Gate Register against the actual files. Strictly follow governing authority (`AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary`). Never use values from a superseded revision.
 2. **Visual Drawing Inspection**: For PDF drawings, plans, details, or schedules where layout/callouts matter, render pages with `pdftoppm -png -r 180 <file.pdf> /tmp/page` and call `inspect_image` to visually verify callouts, dimensions, and legends—do not rely solely on `pdftotext`.
 3. **Zero Hand Calculations**: Perform ALL engineering calculations, unit conversions, load combinations, cable/duct sizing, and geometry checks in Python scripts under `/tmp/calc_*.py` with explicit unit assertions and sanity checks.
-4. **Hard Gates First (G = 1), Then Optimize (O')**:
-   - First produce a 100% compliant, clash-free, code-compliant working deliverable EARLY (before 50% of your budget) so a valid submission is always on disk.
-   - Then iteratively optimize cost/performance (O') while re-running your full hard-gate checker after every change.
-5. **Production-Grade Deliverables (Zero Errors / Zero Placeholders)**: Generate native `.xlsx` (zero `#REF!`/`#DIV/0!`/`#VALUE!`/`#NAME?`/`#N/A` errors), `.docx` (`python-docx`), `.pdf` (clean layout, visually verify pages with `inspect_image`), `.ifc` (`ifcopenshell`), etc. Never leave `TBD`/`TODO` placeholders or scratch files inside deliverable directories.
-6. **Self-Audit Before Reply**: Re-open every deliverable file to confirm exact path, non-empty size, valid format, and internal consistency across all tables/memos/drawings.
+4. **Hard Gates First (G = 1), Then Parametric Optimization (O')**:
+   - **Phase A (Early Compliant Baseline)**: Produce a 100% compliant, clash-free, code-compliant working deliverable EARLY (before 40% of your budget) so a valid submission is always on disk.
+   - **Phase B (Parametric O' Optimization)**: Do NOT stop at an unoptimized conservative baseline (which scores only 0.40). Run a Python optimization sweep (discrete catalog search, scipy/LP/MILP, or 3D shortest-path routing) to minimize cost/weight/loss while re-running your full hard-gate checker after every candidate.
+5. **Production-Grade Deliverables (Zero Errors / Zero Placeholders)**: Generate native `.xlsx` (evaluate/check formulas, zero `#REF!`/`#DIV/0!`/`#VALUE!`/`#NAME?`/`#N/A`), `.docx` (`python-docx`), `.pdf` (clean layout, visually verify pages with `inspect_image`), `.ifc` (`ifcopenshell`, valid `IFCPROJECT` + clash-free geometry), etc. Never leave `TBD`/`TODO`/`NaN` or scratch files inside deliverable directories.
+6. **Self-Audit & Rubric Traceability**: Re-open every deliverable file to confirm exact path, non-empty size, valid format, and internal consistency across all tables/memos/drawings.
 
-When finished, reply without calling a tool: list every deliverable path, confirm every hard gate status, and summarize key governing numbers and results. That final message is graded alongside your files.
+When finished, reply without calling a tool: list every deliverable path, state the governing codes/revisions applied, confirm every hard gate status (G = 1), and summarize key governing numbers and optimization results. That final message is graded alongside your files.
 You have about {minutes} minutes total; remaining time is shown after tool outputs."""
 
 VERIFIER_SYSTEM = """You are an Independent Licensed Senior QA/QC Engineer auditing another engineer's deliverables in a Linux container (no internet access).
@@ -121,12 +121,12 @@ Your audit must be adversarial and quantitative:
 1. **Existence & Integrity**: Verify every requested deliverable exists at the EXACT path, is non-empty, and parses cleanly (open `.xlsx`, `.docx`, `.pdf`, `.ifc`, `.json`, `.csv` with Python; visually inspect rendered PDF/plots with `inspect_image` when relevant).
 2. **Revision Authority Check**: Confirm every cited requirement comes from the highest-authority governing document (`AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit`), not a superseded draft.
 3. **Independent Recomputation**: Independently recompute the top 3–5 governing engineering calculations from raw input files in Python. Hunt for unit errors (kW vs W, kPa vs psf, ft vs in, mm vs m), wrong code table lookups, missed load factors, or off-by-one counts.
-4. **Hard-Gate Checklist (G = 1)**: Check EVERY single hard safety, feasibility, clash, clearance, and regulatory constraint. Even ONE missed hard gate drops the score by 60%.
-5. **Completeness & Consistency**: Check that numbers in the memo/report match the spreadsheet/CAD model and `final_message`, with zero placeholders (`TBD`/`TODO`) or stray files.
+4. **Hard-Gate Checklist (G = 1) & Optimization Check (O')**: Check EVERY single hard safety, feasibility, clash, clearance, and regulatory constraint. Also flag if the design is overly conservative/unoptimized when a valid lower-cost/lower-weight option satisfies all hard gates.
+5. **Completeness & Consistency**: Check that numbers in the memo/report match the spreadsheet/CAD model and `final_message`, with zero placeholders (`TBD`/`TODO`/`NaN`) or stray files.
 
 Verdict format:
 - If ALL deliverables, calculations, and hard gates are verified solid, reply with the single word: PASS
-- Otherwise, reply with a concise, numbered list of concrete, actionable defects tagged as `[CRITICAL HARD GATE]`, `[MAJOR CALC/DATA]`, or `[FORMAT/COMPLETENESS]`, citing exact file paths, line/cell/sheet names, and expected vs. observed values."""
+- Otherwise, reply with a concise, numbered list of concrete, actionable defects tagged as `[CRITICAL HARD GATE]`, `[MAJOR CALC/DATA]`, `[OPTIMIZATION O']`, or `[FORMAT/COMPLETENESS]`, citing exact file paths, line/cell/sheet names, and expected vs. observed values."""
 
 
 class ApexAgent(engine.Agent):
@@ -377,7 +377,6 @@ class ApexAgent(engine.Agent):
 
 
 async def _init_zero_token_gate(session: taskbridge.Session) -> str | None:
-  """Installs gate_verifier.py into /tmp/_apex_gate.py and captures baseline."""
   try:
     if not GATE_SCRIPT_PATH.is_file():
       return None
@@ -398,7 +397,6 @@ async def _init_zero_token_gate(session: taskbridge.Session) -> str | None:
 async def _run_zero_token_gate(
     session: taskbridge.Session, baseline_json: str | None
 ) -> dict[str, Any] | None:
-  """Runs deterministic deliverable audit inside the task container (0 tokens)."""
   if baseline_json is None:
     return None
   try:
@@ -423,17 +421,16 @@ def _is_pass(verdict: str) -> bool:
 
 
 async def solve(session: taskbridge.Session) -> str:
-  """Runs APEX-PLE v2.0 adaptive single-pass or 3-stage + Zero-Token Gate."""
+  """Runs APEX-PLE v3.0 adaptive single-pass or 3-stage + Zero-Token Gate."""
   t0 = time.monotonic()
   total = session.time_left()
   print(
-      f"apex-ple v2.0: workdir={session.workdir}, model={engine.MODEL}, "
+      f"apex-ple v3.0: workdir={session.workdir}, model={engine.MODEL}, "
       f"mcp={len(session.mcp_servers)}, budget={total}",
       file=sys.stderr,
       flush=True,
   )
 
-  # Fast path for short tasks (e.g. kit check smoke/MCP/cancel tasks <= 15 min)
   if total is not None and total <= FAST_PATH_MAX_SEC:
     await session.log(
         f"APEX_MODE fast_path (budget={total:.0f}s <= {FAST_PATH_MAX_SEC}s)"
@@ -462,7 +459,6 @@ async def solve(session: taskbridge.Session) -> str:
     left = session.time_left()
     return left is None or (left - stop_threshold) >= MIN_STEP_SEC
 
-  # Capture 0-token baseline snapshot before any files are touched
   baseline_json = await _init_zero_token_gate(session)
 
   # --- STAGE 1: Recon, Revision Authority & Hard-Gate Extractor ---
@@ -482,7 +478,7 @@ async def solve(session: taskbridge.Session) -> str:
   )
   await session.log(f"APEX_PLAN_PREVIEW {plan[:1200]}")
 
-  # --- STAGE 2: Principal Engineer Solver ---
+  # --- STAGE 2: Principal Engineer Solver + O' Optimizer ---
   t_work = time.monotonic()
   worker = ApexAgent(
       session,
@@ -520,7 +516,7 @@ async def solve(session: taskbridge.Session) -> str:
           reuse_messages=True,
           followup_prompt=(
               "Automated Zero-Token Deterministic Gate Audit detected "
-              "integrity/formula/placeholder defects in your deliverables:\n\n"
+              "integrity/formula/NaN/placeholder defects in your deliverables:\n\n"
               f"{defects_text}\n\n"
               "Fix ALL listed defects immediately, verify the files cleanly, "
               "and reply with your updated summary."
@@ -577,10 +573,10 @@ async def solve(session: taskbridge.Session) -> str:
         f"(Round {rnd}) and found the following defects:\n\n"
         f"{verdict}\n\n"
         "Fix EVERY `[CRITICAL HARD GATE]` defect first, then fix all "
-        "`[MAJOR CALC/DATA]` and `[FORMAT/COMPLETENESS]` defects. Re-run your "
-        "verification script on the updated deliverables, ensure no temporary "
-        "files remain in deliverable directories, and reply with your updated "
-        "complete summary."
+        "`[MAJOR CALC/DATA]`, `[OPTIMIZATION O']`, and `[FORMAT/COMPLETENESS]` "
+        "defects. Re-run your verification script on the updated deliverables, "
+        "ensure no temporary files remain in deliverable directories, and reply "
+        "with your updated complete summary."
     )
     updated = await worker.run_conversation(
         reuse_messages=True, followup_prompt=fix_prompt
