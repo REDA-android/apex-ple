@@ -21,6 +21,7 @@ reached through the local relay.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import pathlib
@@ -437,9 +438,55 @@ async def solve(session: taskbridge.Session) -> str:
       total_in += n.get("input", 0) + read + n.get("cache_write", 0)
     return (events.answer or session.final_message or ""), done.code
 
+  max_rate_retries = int(os.environ.get("APEX_MAX_RATE_RETRIES", "3"))
+  rate_backoffs = (65, 120, 180)
+  transient_markers = (
+      "rate-limited every one of",
+      "http 429",
+      "http 503",
+      "resource_exhausted",
+      "unavailable",
+      "overloaded",
+      "try again later",
+  )
+
+  def _is_transient_rate_error(text: str) -> bool:
+    low = (text or "").lower()
+    return any(m in low for m in transient_markers)
+
   last_answer, last_code = await _run_hermes_pass(
       session.instruction + index_note + APEX_PROTOCOL, "main"
   )
+
+  for retry_idx in range(1, max_rate_retries + 1):
+    if not _is_transient_rate_error(last_answer):
+      break
+    left = session.time_left()
+    wait_sec = rate_backoffs[min(retry_idx - 1, len(rate_backoffs) - 1)]
+    if left is not None and left < wait_sec + 240:
+      await session.log(
+          f"APEX_RATE_RETRY_SKIP retry={retry_idx} left={left:.0f}s"
+      )
+      break
+    await session.log(
+        f"APEX_RATE_BACKOFF retry={retry_idx} sleep={wait_sec}s"
+    )
+    await asyncio.sleep(wait_sec)
+    resume_prompt = (
+        f"[APEX RESUME AFTER TRANSIENT API RATE LIMIT (retry {retry_idx})]\n"
+        "Your previous pass was interrupted by a temporary HTTP 429/503 API "
+        "rate limit. All files in the workspace and `/tmp/_apex_ledger.txt` "
+        "were preserved. Inspect the workspace and `/tmp/_apex_ledger.txt` "
+        "first so you do NOT redo finished work, complete all remaining "
+        "engineering calculations and required deliverables, run "
+        "`/tmp/_apex_spvt.py` if present, and provide your final summary.\n\n"
+        + session.instruction
+        + index_note
+        + APEX_PROTOCOL
+    )
+    ans, last_code = await _run_hermes_pass(resume_prompt, f"resume{retry_idx}")
+    if ans:
+      last_answer = ans
 
   for r_idx in range(1, MAX_REPAIR_ROUNDS + 1):
     left = session.time_left()
