@@ -3,10 +3,6 @@ name: Run PLE Dev Tasks (v5.0)
 on:
   workflow_dispatch:
     inputs:
-      hf_token:
-        description: "Hugging Face Read Token (hf_...)"
-        required: true
-        type: string
       provider_mode:
         description: "nvidia_test (--no-export) or gemini_official (exports artifacts/)"
         required: true
@@ -15,24 +11,19 @@ on:
         options:
           - nvidia_test
           - gemini_official
-      nvidia_api_key:
-        description: "NVIDIA NIM API Key (nvapi-... for nvidia_test)"
-        required: false
-        default: ""
-        type: string
       nvidia_model:
         description: "NVIDIA NIM model ID (for nvidia_test)"
         required: false
         default: "openai-compatible/moonshotai/kimi-k3.1-pro"
         type: string
-      gemini_api_key:
-        description: "Gemini API Key (for gemini_official)"
+      gemini_model:
+        description: "Gemini model ID for gemini_official (default: gemini/gemini-4-hydrogen)"
         required: false
-        default: ""
+        default: "gemini/gemini-4-hydrogen"
         type: string
       tasks:
-        description: "Comma-separated task IDs (e.g. engineers-estimate-check,roof-deck-design) or empty for batch1"
-        required: false
+        description: "Comma-separated task IDs (e.g. engineers-estimate-check,roof-deck-design)"
+        required: true
         default: "engineers-estimate-check,footing-settlement-verification,lv-cable-sizing"
         type: string
       attempts:
@@ -43,6 +34,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: ple-eval-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   run-ple:
@@ -75,42 +70,69 @@ jobs:
 
       - name: Run kit check & eval/run.py
         env:
-          HF_TOKEN: ${{ inputs.hf_token }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          NVIDIA_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
           PROVIDER_MODE: ${{ inputs.provider_mode }}
-          NVIDIA_KEY: ${{ inputs.nvidia_api_key }}
           NVIDIA_MODEL: ${{ inputs.nvidia_model }}
-          GEMINI_KEY: ${{ inputs.gemini_api_key }}
+          GEMINI_MODEL: ${{ inputs.gemini_model }}
           TASK_LIST: ${{ inputs.tasks }}
           ATTEMPTS: ${{ inputs.attempts }}
         run: |
+          set -euo pipefail
           cd /tmp/ple-runner
-          cp -r "${{ github.workspace }}" /tmp/apex-entry
-          rm -rf /tmp/apex-entry/.git
+          test -n "$HF_TOKEN" || { echo "Missing GitHub Secret: HF_TOKEN"; exit 1; }
 
           if [ "$PROVIDER_MODE" = "nvidia_test" ]; then
-            test -n "$NVIDIA_KEY" || { echo "Missing nvidia_api_key"; exit 1; }
+            test -n "$NVIDIA_KEY" || { echo "Missing GitHub Secret: NVIDIA_API_KEY"; exit 1; }
+            rm -rf /tmp/apex-entry
+            cp -r "${{ github.workspace }}" /tmp/apex-entry
+            rm -rf /tmp/apex-entry/.git
             sed -i "s|google-cloud/gemini-4-neon|${NVIDIA_MODEL}\nmodel_base_url: https://integrate.api.nvidia.com/v1|g" /tmp/apex-entry/submission.yaml
+            umask 077
             printf "HF_TOKEN=%s\nMODEL_API_KEY=%s\n" "$HF_TOKEN" "$NVIDIA_KEY" > local.env
-            uv run python -m kit check /tmp/apex-entry
-            uv run python eval/run.py /tmp/apex-entry --env-file local.env --model-base-url https://integrate.api.nvidia.com/v1 --trials 1 --attempts "${ATTEMPTS}" --no-export --tasks "${TASK_LIST}"
+            uv run python -m kit check /tmp/apex-entry --env-file local.env
+            uv run python eval/run.py /tmp/apex-entry \
+              --env-file local.env \
+              --model-base-url https://integrate.api.nvidia.com/v1 \
+              --trials 1 \
+              --attempts "${ATTEMPTS}" \
+              --no-export \
+              --tasks "${TASK_LIST}"
           else
-            test -n "$GEMINI_KEY" || { echo "Missing gemini_api_key"; exit 1; }
-            sed -i 's|google-cloud/gemini-4-neon|gemini/gemini-4-hydrogen|g' /tmp/apex-entry/submission.yaml
+            test -n "$GEMINI_KEY" || { echo "Missing GitHub Secret: GEMINI_API_KEY"; exit 1; }
+            sed -i "s|google-cloud/gemini-4-neon|${GEMINI_MODEL}|g" "${{ github.workspace }}/submission.yaml"
+            umask 077
             printf "HF_TOKEN=%s\nGEMINI_API_KEY=%s\n" "$HF_TOKEN" "$GEMINI_KEY" > local.env
-            uv run python -m kit check /tmp/apex-entry
-            uv run python eval/run.py /tmp/apex-entry --env-file local.env --trials 1 --attempts "${ATTEMPTS}" --tasks "${TASK_LIST}"
-            mkdir -p "${{ github.workspace }}/artifacts"
-            cp -r /tmp/apex-entry/artifacts/* "${{ github.workspace }}/artifacts/" || true
+            uv run python -m kit check "${{ github.workspace }}" --env-file local.env
+            uv run python eval/run.py "${{ github.workspace }}" \
+              --env-file local.env \
+              --trials 1 \
+              --attempts "${ATTEMPTS}" \
+              --tasks "${TASK_LIST}"
           fi
+
+      - name: Upload run results (results.json & logs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ple-results-${{ inputs.provider_mode }}-${{ github.run_id }}
+          path: |
+            /tmp/ple-runner/runs/*/results.json
+            /tmp/ple-runner/runs/*/export.json
+            /tmp/ple-runner/runs/*/attempt*/harbor.log
+          if-no-files-found: ignore
 
       - name: Restore model_api & commit artifacts (gemini_official only)
         if: always() && inputs.provider_mode == 'gemini_official'
         run: |
           cd "${{ github.workspace }}"
-          sed -i 's|gemini/gemini-4-hydrogen|google-cloud/gemini-4-neon|g' submission.yaml
+          git checkout -- submission.yaml
           if [ -d artifacts ] && [ -n "$(ls -A artifacts 2>/dev/null)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add artifacts submission.yaml
             git diff --staged --quiet || (git commit -m "Update verified PLE dev-set artifacts (v5.0)" && git push)
           fi
+          cd /tmp/ple-runner
+          uv run python -m kit artifacts "${{ github.workspace }}" || true
