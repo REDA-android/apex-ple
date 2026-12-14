@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+  "created": "2026-12-14T15:23:32Z",
+  "harness": {
+    "name": "apex-hermes",
+    "model_api": "gemini/gemini-4-hydrogen",
+    "tree": "d09146512d00db090da493ac94111a775d1d9d6f0379bf158de86a93d9488faa",
+    "files": {
+      ".devcontainer/devcontainer.json": "100644 a88e065e5692f8f89f51b0e181f670e132b38894",
+      ".github/workflows/run_ple.yml": "100644 681b844faa8788d4ef3657d2529ab08149ebd155",
+      "LICENSE": "100644 261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+      "README.md": "100644 f80b173f7d690151a2ad0af5d7d589d8401fd44e",
+      "gate_verifier.py": "100644 cf712fe788be76372d8049f9e3660b81022875d4",
+      "run_ple_codespace.sh": "100644 4cdad07e44ee62f8430efe6be85ed9a45f98a773",
+      "serve.py": "100644 e4547d31008f7ebbfbf8ba0319668a16b7fd3188",
+      "submission.yaml": "100644 92f7be0e19849293a25329e0b06636b0d182a80d",
+      "task_env/__init__.py": "100644 d5baef18ee181304641cec7c638976e752d72520",
+      "task_env/plugin.yaml": "100644 8c04ee1f503a556332508c006b98f7e8bb8594ec",
+      "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
+      "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
+    },
+    "commit": "68da2dfbc3d6553b1f4fb4a3b26339b54b5e6ff2",
+    "dirty": true
+  },
+  "tasks": {
+    "roof-deck-design": {
+      "run": "apex-hermes-20261214-145957",
+      "trial": "roof-deck-design__7ozEn3a",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "d09146512d00db090da493ac94111a775d1d9d6f0379bf158de86a93d9488faa",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {},
+      "final_message": "471bc43ead97ede75d835ee1558f96db0e2a76a0",
+      "deleted": [],
+      "skipped": []
+    }
+  }
+}
