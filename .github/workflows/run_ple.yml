@@ -89,7 +89,7 @@ jobs:
 
           if [ "$PROVIDER_MODE" = "nvidia_test" ]; then
             test -n "$NVIDIA_KEY" || { echo "Missing nvidia_api_key"; exit 1; }
-            sed -i "s|google-cloud/gemini-4-neon|${NVIDIA_MODEL}|g" /tmp/apex-entry/submission.yaml
+            sed -i "s|google-cloud/gemini-4-neon|${NVIDIA_MODEL}\nmodel_base_url: https://integrate.api.nvidia.com/v1|g" /tmp/apex-entry/submission.yaml
             printf "HF_TOKEN=%s\nMODEL_API_KEY=%s\n" "$HF_TOKEN" "$NVIDIA_KEY" > local.env
             uv run python -m kit check /tmp/apex-entry
             uv run python eval/run.py /tmp/apex-entry --env-file local.env --model-base-url https://integrate.api.nvidia.com/v1 --trials 1 --attempts "${ATTEMPTS}" --no-export --tasks "${TASK_LIST}"
