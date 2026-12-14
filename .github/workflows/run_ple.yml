@@ -81,7 +81,22 @@ jobs:
         run: |
           set -euo pipefail
           cd /tmp/ple-runner
+          HF_TOKEN="$(printf '%s' "$HF_TOKEN" | tr -d '[:space:]')"
+          NVIDIA_KEY="$(printf '%s' "$NVIDIA_KEY" | tr -d '[:space:]')"
+          GEMINI_KEY="$(printf '%s' "$GEMINI_KEY" | tr -d '[:space:]')"
           test -n "$HF_TOKEN" || { echo "Missing GitHub Secret: HF_TOKEN"; exit 1; }
+
+          kit_check_retry() {
+            local target="$1"
+            for attempt in 1 2 3; do
+              if uv run python -m kit check "$target" --env-file local.env; then
+                return 0
+              fi
+              echo "kit check attempt ${attempt} failed; retrying in 20s..."
+              sleep 20
+            done
+            return 1
+          }
 
           if [ "$PROVIDER_MODE" = "nvidia_test" ]; then
             test -n "$NVIDIA_KEY" || { echo "Missing GitHub Secret: NVIDIA_API_KEY"; exit 1; }
@@ -91,7 +106,7 @@ jobs:
             sed -i "s|google-cloud/gemini-4-neon|${NVIDIA_MODEL}\nmodel_base_url: https://integrate.api.nvidia.com/v1|g" /tmp/apex-entry/submission.yaml
             umask 077
             printf "HF_TOKEN=%s\nMODEL_API_KEY=%s\n" "$HF_TOKEN" "$NVIDIA_KEY" > local.env
-            uv run python -m kit check /tmp/apex-entry --env-file local.env
+            kit_check_retry /tmp/apex-entry
             uv run python eval/run.py /tmp/apex-entry \
               --env-file local.env \
               --model-base-url https://integrate.api.nvidia.com/v1 \
@@ -104,7 +119,7 @@ jobs:
             sed -i "s|google-cloud/gemini-4-neon|${GEMINI_MODEL}|g" "${{ github.workspace }}/submission.yaml"
             umask 077
             printf "HF_TOKEN=%s\nGEMINI_API_KEY=%s\n" "$HF_TOKEN" "$GEMINI_KEY" > local.env
-            uv run python -m kit check "${{ github.workspace }}" --env-file local.env
+            kit_check_retry "${{ github.workspace }}"
             uv run python eval/run.py "${{ github.workspace }}" \
               --env-file local.env \
               --trials 1 \
