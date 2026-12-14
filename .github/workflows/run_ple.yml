@@ -121,6 +121,9 @@ jobs:
             /tmp/ple-runner/runs/*/results.json
             /tmp/ple-runner/runs/*/export.json
             /tmp/ple-runner/runs/*/attempt*/harbor.log
+            /tmp/ple-runner/runs/*/attempt*/jobs/dev/*/agent/serve.log
+            /tmp/ple-runner/runs/*/attempt*/jobs/dev/*/agent/egress.log
+            /tmp/ple-runner/runs/*/attempt*/jobs/dev/*/agent/*.txt
           if-no-files-found: ignore
 
       - name: Restore model_api & commit artifacts (gemini_official only)
