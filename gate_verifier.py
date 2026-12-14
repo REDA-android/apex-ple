@@ -148,6 +148,9 @@ def check_ifc(path: pathlib.Path) -> list[GateFinding]:
     text = data.decode("utf-8", "ignore")
     if "IFCPROJECT(" not in text.upper():
       findings.append(GateFinding("CRITICAL", str(path), "IFC_NO_PROJECT", "Missing IFCPROJECT entity in IFC model"))
+    guids = re.findall(r"#[0-9]+\s*=\s*IFC[A-Z0-9_]+\(\s*'([0-9A-Za-z_$]{22})'", text)
+    if guids and len(guids) != len(set(guids)):
+      findings.append(GateFinding("CRITICAL", str(path), "DUP_IFC_GUID", f"Duplicate IFC GlobalIds detected ({len(guids)-len(set(guids))} dupes)"))
     if "DATA;" not in text or text.count("#") < 10:
       findings.append(GateFinding("MAJOR", str(path), "IFC_SPARSE", "IFC DATA section appears empty or incomplete"))
   except OSError as exc:
@@ -284,6 +287,8 @@ def audit_workspace(
       findings.extend(check_pdf(p))
     elif ext == ".ifc":
       findings.extend(check_ifc(p))
+    elif ext == ".dxf":
+      findings.extend(check_dxf(p))
     elif ext == ".json":
       findings.extend(check_json(p))
     elif ext == ".csv":
@@ -306,6 +311,17 @@ def ple_eq1_score(p_frac: float, hard_gates_ok: bool, o_prime: float) -> float:
   g = 1.0 if hard_gates_ok else 0.0
   return 0.4 * p + 0.6 * g * o
 
+
+
+def check_dxf(path: pathlib.Path) -> list[GateFinding]:
+  findings: list[GateFinding] = []
+  try:
+    text = path.read_text(encoding="utf-8", errors="ignore")
+    if "SECTION" not in text or "EOF" not in text:
+      findings.append(GateFinding("CRITICAL", str(path), "CORRUPT_DXF", "DXF missing SECTION or EOF"))
+  except Exception as exc:
+    findings.append(GateFinding("CRITICAL", str(path), "UNREADABLE_DXF", f"{exc}"))
+  return findings
 
 if __name__ == "__main__":
   import sys

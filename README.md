@@ -1,47 +1,71 @@
-# APEX-PLE: Hard-Gate-First Multi-Phase Physical Engineering Agent Harness
+# hermes-opus: Hermes Agent on Claude Opus 5.5
 
-An autonomous agent harness for **Google – Physical-Engineering's Last Exam (PLE)** built for `google-cloud/gemini-4-neon` (cross-model compatible with `google-cloud/claude-opus-5-5`, `google-cloud/gemini-4-carbon`, and OpenAI-compatible local/API models).
+Wraps [hermes-agent](https://github.com/NousResearch/hermes-agent)
+(`v0.22.2`) as a harness running on the Google-sponsored
+`google-cloud/claude-opus-5-5` model.
 
-## Architecture
+## How it works
 
-PLE's constraint-and-objective scoring formula $s = 0.4\,p + 0.6\,G\,O'$ applies a binary hard safety/feasibility gate $G \in \{0,1\}$: violating even a single hard constraint zeroes 60% of the score. APEX-PLE is engineered around this gate:
+For each task, `serve.py`:
 
-1. **Adaptive Complexity Routing**: Short/smoke tasks (`agent_timeout_sec <= 900s`) use a fast single-pass loop; full engineering tasks execute the 3-stage pipeline.
-2. **Stage 1 — Recon & Hard-Gate Extractor (Read-Only, 10% budget)**: Enumerates workspace files, drawings, and MCP tools, producing a structured **Deliverables Manifest**, **Hard-Gate Register ($G = 1$)**, **Design Objective ($O'$)**, and **Programmatic Verification Plan**.
-3. **Stage 2 — Principal Engineer Solver (Full Tools + Multimodal Vision + MCP)**:
-   - **`inspect_image(path)`**: Reads rendered PDF engineering drawings (`pdftoppm -png -r 180`), CAD plots, and Matplotlib verification charts directly into multimodal vision turns (with automatic old-image stripping during context compaction).
-   - **Zero hand calculations**: Enforces reproducible Python calculation scripts with explicit unit checks.
-   - **Hard Gates First, Then Optimize**: Writes a compliant early deliverable first, then optimizes $O'$ while holding $G = 1$.
-4. **Stage 3 — Independent Adversarial QA Verifier & Fix Loop (Fresh Context, up to 2 fix rounds)**:
-   - Fresh read-only Senior QA/QC agent opens every deliverable, independently recomputes critical governing checks from raw inputs, audits every hard gate, and emits `PASS` or severity-tagged defects (`[CRITICAL HARD GATE]`, `[MAJOR CALC/DATA]`, `[FORMAT/COMPLETENESS]`).
-5. **Battle-Tested Streaming Engine (`engine.py`)**: Streaming SSE, Gemini thought-signature (`extra_content`) preservation, Claude `cache_control: ephemeral` breakpoints, full Streamable-HTTP MCP support (direct + catalog `mcp_find`/`mcp_call`), retry/backoff, and automatic context compaction.
-6. **Structured Telemetry**: Logs `APEX_TELEMETRY {...}` per phase for Stage 1 Writeup ablations and score-vs-cost plots.
+1. Creates an isolated Hermes home directory containing `config.yaml` and the `task_env` plugin.
+2. Starts a `taskbridge.Relay` so the `hermes` subprocess can communicate with the task container over local HTTP.
+3. Runs `hermes chat --query-file <instruction> --format stream-json` with a `--run-budget` sized so that Hermes's wrap-up notice (sent at 80% of the budget, telling the model to stop verifying and deliver) arrives `BUDGET_MARGIN_SEC` before the task deadline.
+4. Returns Hermes's final response as `final_message` and logs token usage.
 
-## Quick Start (Requires Docker + `uv`)
+The `task_env/` plugin implements a custom Hermes terminal backend that executes
+every shell command inside the task container via the relay. Because Hermes runs
+its file tools (`read_file`, `write_file`, `patch`, `search_files`) through
+the terminal backend, file operations automatically target the task container
+too. When a task provides MCP servers, `serve.py` registers their relay URLs
+under `mcp_servers` in `config.yaml` so Hermes exposes their tools to the model.
 
-```bash
-# 1. Clone the official competition kit
-git clone https://github.com/google-research/ple.git
-cd ple
+Built-in Hermes toolsets that require internet access, a browser, a GUI desktop,
+or human interaction (`web`, `browser`, `vision`, `image_gen`, `clarify`,
+etc.) are disabled in `serve.py`.
 
-# 2. Install Harbor 0.20.0 with websockets
-uv tool install harbor==0.20.0 --with websockets
+Two Hermes behaviors are adjusted for the evaluation gateway, which Hermes
+otherwise treats as a third-party endpoint:
 
-# 3. Accept dataset terms on Hugging Face (google/physical-engineerings-last-exam)
-export HF_TOKEN=<your_hf_read_token>
+- By default, Hermes strips Claude's prior thinking blocks whenever the base URL
+  is not `api.anthropic.com`, forcing Claude to re-derive its reasoning on every
+  turn. At build time, `install` runs `thinking_patch.py` to teach Hermes to
+  preserve signed thinking blocks when `HERMES_NATIVE_THINKING_BASE_URL` matches
+  `ANTHROPIC_BASE_URL` (the build fails if the patch does not apply cleanly).
+- Hermes's Anthropic adapter blocks auxiliary calls to non-`api.anthropic.com`
+  URLs, which would cause context-compression summarization to fail and drop
+  middle turns. `serve.py` routes compression summaries through the
+  OpenAI-compatible `MODEL_BASE_URL` instead (`auxiliary.compression` in
+  `config.yaml`).
 
-# 4. Validate harness (build, smoke, MCP, cancel)
-uv run python -m kit check ../apex-ple --env-file local.env
+`serve.py` also sets a 1-hour request timeout and a 30-minute stream-idle
+timeout in `config.yaml` and the `HERMES_*_TIMEOUT` environment variables so
+long max-effort reasoning pauses are not cut short. It requests each model's
+highest reasoning effort (`max` for Claude and GLM 5.2, and `high` for other
+models; the model proxy strips `reasoning_effort` for models that do not
+support it).
 
-# 5. Run all 29 public dev tasks and export artifacts/
-uv run python eval/run.py ../apex-ple --env-file local.env
+| File | Purpose |
+|---|---|
+| `submission.yaml` | Clones the pinned `hermes-agent` release (checking its commit), installs it into `/opt/harness/venv` with `uv`, patches it, and runs `serve.py` |
+| `thinking_patch.py` | Install-time patch so Hermes sends Claude's earlier thinking back on the evaluation gateway |
+| `serve.py` | Generates per-task Hermes config, launches `hermes`, and returns its final output |
+| `task_env/` | Hermes terminal backend plugin that routes shell and file operations to the task container |
+| `taskbridge.py` | Serve protocol and local HTTP relay (shared across Python samples) |
 
-# 6. Verify artifacts & commit for Kaggle submission
-uv run python -m kit artifacts ../apex-ple
-git -C ../apex-ple add -A && git -C ../apex-ple commit -m "APEX-PLE harness + dev artifacts"
-uv run python -m kit check ../apex-ple --env-file local.env
-```
+Note: `serve.py` needs only `websockets` (via `taskbridge.py`), which `hermes-agent`'s lockfile already installs. It writes `config.yaml` as JSON, which YAML parsers also read, because Hermes does not install PyYAML.
 
-## License
+## Customizing
 
-Apache License 2.0 (see `LICENSE`).
+To switch models, change `model_api` in `submission.yaml` to any model in
+[`docs/models.md`](../../docs/models.md). `serve.py` routes Claude models
+(`google-cloud/claude-*`, or `anthropic/<model>` in a local run with your own
+`ANTHROPIC_API_KEY`) through Hermes's native Anthropic provider, and all other
+models through its OpenAI-compatible provider using `MODEL_BASE_URL`.
+
+In `serve.py`, you can also tune `MAX_TURNS` (maximum tool-calling turns,
+500 by default as in Hermes, so the task's time limit ends a run),
+`BUDGET_MARGIN_SEC` (how early before the task deadline Hermes is told to wrap
+up), `AUX_TIMEOUT_SEC` (the timeout of the compressor's summary call),
+`REQUEST_TIMEOUT_SEC` and `STREAM_IDLE_SEC` (the model calls' timeouts), and
+`DISABLED_TOOLSETS`.
