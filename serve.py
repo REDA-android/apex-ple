@@ -236,16 +236,27 @@ def hermes_config(
 
 GATE_SCRIPT_PATH = HERE / "gate_verifier.py"
 MAX_REPAIR_ROUNDS = int(os.environ.get("APEX_MAX_REPAIR_ROUNDS", "2"))
+ENABLE_REDTEAM = os.environ.get("APEX_ENABLE_REDTEAM", "1").lower() in ("1", "true", "yes")
+CKPT_DIR = "/tmp/_apex_checkpoint"
 
 APEX_PROTOCOL = """
 ---
-[APEX-HERMES ENGINEERING PROTOCOL — MANDATORY]
-1. **Revision Authority Hierarchy**: Strictly follow `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary` (break ties by latest date). Never use values from superseded revisions.
-2. **PRO-LONG Lossless Ledger (`/tmp/_apex_ledger.txt`)**: Append every governing tolerance, code clause, unit, and authority ruling verbatim to `/tmp/_apex_ledger.txt` so context compression never loses constraints; search it with `grep`/`python3`.
-3. **Visual Drawing Verification**: For PDF plans/drawings/details, render pages with `pdftoppm -png -r 180 <file.pdf> /tmp/page` and inspect them visually or via Python/OCR—do not rely solely on raw `pdftotext`.
-4. **Hard Gates First (G=1), Then Zoned/Parametric O' Optimization**: Achieve a 100% compliant baseline early, then run a Python optimization sweep (`scipy`/LP/discrete search). Never assume constraints are infeasible on a uniform design—test zoned/piecewise schedules across zones/circuits to cut cost/weight while preserving G=1. For CAD/BIM/MEP routing, parse geometry/DXF/IFC programmatically to verify clearances, clash-free paths, and unique IFC GlobalIds.
-5. **SPVT Pre-Finish Verification (`/tmp/_apex_spvt.py`)**: Write a task-specific `/tmp/_apex_spvt.py` script checking every required deliverable path, sheet/column, unit, and safety bound. It will run automatically alongside the zero-token deliverable gate before your session ends.
+[APEX-HERMES v6.0 ENGINEERING PROTOCOL]
+1. **Single Source of Truth (`/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md`)**: Read `/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md` FIRST. Strictly enforce `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary` (break ties by latest date). NEVER use values from `SUPERSEDED` revisions.
+2. **Lightweight Memory (`/tmp/memory/DASHBOARD.md`)**: Keep `/tmp/memory/DASHBOARD.md` updated with governing constraints, unit basis (`kW` vs `kVA`, `psi` vs `kPa`, `ft` vs `m`, `psf` vs `kPa`), deliverable paths, and cost/optimization summary so long horizons stay grounded.
+3. **Executable Physics & Visual Verification**: Execute ALL engineering calculations in Python (never mental arithmetic). For PDF plans/drawings/details, render pages with `pdftoppm -png -r 180 <file.pdf> /tmp/page` and inspect them programmatically/visually—never rely solely on `pdftotext`.
+4. **Hard Gates First (G=1), Then Zoned/Parametric O' Optimization**: Achieve a 100% compliant baseline early, then run a Python optimization sweep (`scipy`/LP/discrete catalog search). Never assume constraints are infeasible on a uniform design—test zoned/piecewise schedules across bays/zones/circuits to minimize cost/weight while preserving G=1. For CAD/BIM/MEP routing, verify clearances, clash-free geometry, and unique IFC GlobalIds programmatically.
+5. **Pre-Finish Verification (`/tmp/_apex_spvt.py`)**: Write `/tmp/_apex_spvt.py` to verify every required deliverable path (including inside `submission.zip` if zipped), sheet/column names, zero `#REF!`/`#DIV/0!`/`NaN`/`TBD`, and physical bounds. It runs automatically alongside the zero-token deliverable gate.
 """
+
+
+def _expects_file_deliverables(instruction: str) -> bool:
+  low = (instruction or "").lower()
+  markers = (
+      "submission.zip", ".xlsx", ".docx", ".ifc", ".dxf", "/output/",
+      "deliverable", "workbook", "spreadsheet", "save to", "write to",
+  )
+  return any(m in low for m in markers)
 
 
 async def _preindex_and_init_gate(session: taskbridge.Session) -> tuple[str | None, str]:
@@ -262,42 +273,43 @@ async def _preindex_and_init_gate(session: taskbridge.Session) -> tuple[str | No
       )
       if res.get("exit_code") == 0 and res.get("output", "").strip().startswith("{"):
         baseline_json = res["output"].strip()
-    py_script = (
-        "import os, re; "
-        f"root={session.workdir!r}; "
-        "files=[os.path.relpath(os.path.join(d,f), root) for d,_,fs in os.walk(root) for f in fs if not f.startswith('.')]; "
-        "auth=[x for x in files if re.search(r'(ahj|addend|rfi|directive|ifc|rev|permit)', x, re.I)]; "
-        "print(f'TOTAL_FILES={len(files)}'); "
-        "print('AUTHORITY_CANDIDATES:', ', '.join(sorted(auth)[:30])); "
-        "print('SAMPLE_FILES:', ', '.join(sorted(files)[:40]))"
-    )
-    idx_cmd = f"python3 -c {shlex.quote(py_script)}"
-    idx_res = await session.exec(idx_cmd, timeout_sec=20)
-    if idx_res.get("exit_code") == 0 and idx_res.get("output"):
-      index_note = "\n[WORKSPACE PRE-INDEX]\n" + idx_res["output"].strip() + "\n"
+      rev_res = await session.exec(
+          f"python3 /tmp/_apex_gate.py revgraph {shlex.quote(session.workdir)} /tmp/memory/SINGLE_SOURCE_OF_TRUTH.md",
+          timeout_sec=30,
+      )
+      await session.exec(
+          "mkdir -p /tmp/memory && test -f /tmp/memory/DASHBOARD.md || printf '# Engineering Dashboard\\n\\n- Governing Authority Overrides:\\n- Unit Basis:\\n- Deliverable Paths:\\n- Optimization (O\\x27) Notes:\\n' > /tmp/memory/DASHBOARD.md",
+          timeout_sec=10,
+      )
+      if rev_res.get("exit_code") == 0 and rev_res.get("output"):
+        index_note = "\n[WORKSPACE REVISION AUTHORITY PRE-INDEX]\n" + rev_res["output"].strip() + "\n"
   except Exception as exc:
     await session.log(f"APEX_PREINDEX_SKIP {exc}")
   return baseline_json, index_note
 
 
 async def _run_gate_and_spvt(
-    session: taskbridge.Session, baseline_json: str | None
-) -> list[dict[str, Any]]:
+    session: taskbridge.Session,
+    baseline_json: str | None,
+    require_deliverables: bool = False,
+) -> tuple[list[dict[str, Any]], list[str]]:
   if baseline_json is None:
-    return []
+    return [], []
   try:
     await session.write_file("/tmp/_apex_baseline.json", baseline_json)
     gate_py = (
         "import json, sys; sys.path.insert(0, '/tmp'); "
         "import _apex_gate as g; "
         "base = json.load(open('/tmp/_apex_baseline.json')); "
-        f"print(json.dumps(g.audit_workspace({session.workdir!r}, base)))"
+        f"print(json.dumps(g.audit_workspace({session.workdir!r}, base, require_deliverables={require_deliverables!r})))"
     )
     cmd = f"python3 -c {shlex.quote(gate_py)}"
-    res = await session.exec(cmd, timeout_sec=60)
+    res = await session.exec(cmd, timeout_sec=90)
     findings: list[dict[str, Any]] = []
+    audited: list[str] = []
     if res.get("exit_code") == 0 and res.get("output", "").strip().startswith("{"):
       gate_res = json.loads(res["output"].strip())
+      audited = list(gate_res.get("audited", []))
       findings.extend([
           f for f in gate_res.get("findings", [])
           if f.get("severity") in ("CRITICAL", "MAJOR")
@@ -314,10 +326,36 @@ async def _run_gate_and_spvt(
           "code": "SPVT_TASK_CHECK_FAILED",
           "detail": spvt_out[-1200:],
       })
-    return findings
+    return findings, audited
   except Exception as exc:
     await session.log(f"APEX_GATE_ERR {exc}")
-    return []
+    return [], []
+
+
+async def _save_checkpoint(session: taskbridge.Session, audited: list[str]) -> int:
+  if not audited:
+    return 0
+  try:
+    res = await session.exec(
+        f"python3 /tmp/_apex_gate.py save_ckpt {shlex.quote(session.workdir)} {shlex.quote(CKPT_DIR)} {shlex.quote(json.dumps(audited))}",
+        timeout_sec=60,
+    )
+    return int((res.get("output") or "0").strip().splitlines()[-1])
+  except Exception as exc:
+    await session.log(f"APEX_CKPT_SAVE_ERR {exc}")
+    return 0
+
+
+async def _restore_checkpoint(session: taskbridge.Session) -> int:
+  try:
+    res = await session.exec(
+        f"python3 /tmp/_apex_gate.py restore_ckpt {shlex.quote(session.workdir)} {shlex.quote(CKPT_DIR)}",
+        timeout_sec=60,
+    )
+    return int((res.get("output") or "0").strip().splitlines()[-1])
+  except Exception as exc:
+    await session.log(f"APEX_CKPT_RESTORE_ERR {exc}")
+    return 0
 
 
 class Events:
@@ -488,26 +526,87 @@ async def solve(session: taskbridge.Session) -> str:
     if ans:
       last_answer = ans
 
-  for r_idx in range(1, MAX_REPAIR_ROUNDS + 1):
-    left = session.time_left()
-    if left is not None and left < 240:
-      break
-    findings = await _run_gate_and_spvt(session, baseline_json)
-    if not findings:
-      await session.log(f"APEX_GATE_PASS (round={r_idx})")
-      break
-    await session.log(f"APEX_GATE_FAIL round={r_idx}: {json.dumps(findings)[:1200]}")
-    repair_prompt = (
-        f"CRITICAL POST-RUN GATEKEEPER AUDIT FAILED (round {r_idx}).\n"
-        "Fix EVERY defect listed below in the workspace deliverables right now, "
-        "re-run `/tmp/_apex_gate.py` and `/tmp/_apex_spvt.py` (if present) to verify, "
-        "and provide an updated final summary.\n\n"
-        f"Defects:\n{json.dumps(findings, indent=2)}\n\n"
-        f"Original task:\n{session.instruction[:3000]}"
+  require_deliv = _expects_file_deliverables(session.instruction)
+  has_clean_ckpt = False
+  last_audited: list[str] = []
+
+  async def _gate_and_repair(stage: str) -> tuple[bool, list[str]]:
+    nonlocal last_answer, last_code
+    audited: list[str] = []
+    for r_idx in range(1, MAX_REPAIR_ROUNDS + 1):
+      left = session.time_left()
+      if left is not None and left < 240:
+        break
+      findings, audited = await _run_gate_and_spvt(
+          session, baseline_json, require_deliverables=require_deliv
+      )
+      if not findings:
+        await session.log(f"APEX_GATE_PASS stage={stage} round={r_idx} files={len(audited)}")
+        return True, audited
+      await session.log(
+          f"APEX_GATE_FAIL stage={stage} round={r_idx}: {json.dumps(findings)[:1200]}"
+      )
+      repair_prompt = (
+          f"CRITICAL POST-RUN GATEKEEPER AUDIT FAILED ({stage}, round {r_idx}).\n"
+          "Fix EVERY defect listed below in the workspace deliverables right now "
+          "(including inside submission.zip if zipped), re-run `/tmp/_apex_gate.py` "
+          "and `/tmp/_apex_spvt.py` (if present) to verify, and provide an updated final summary.\n\n"
+          f"Defects:\n{json.dumps(findings, indent=2)}\n\n"
+          f"Original task:\n{session.instruction[:3000]}"
+      )
+      ans, last_code = await _run_hermes_pass(repair_prompt, f"{stage}_fix{r_idx}")
+      if ans:
+        last_answer = ans
+    findings, audited = await _run_gate_and_spvt(
+        session, baseline_json, require_deliverables=require_deliv
     )
-    ans, last_code = await _run_hermes_pass(repair_prompt, f"fix{r_idx}")
-    if ans:
-      last_answer = ans
+    return (len(findings) == 0), audited
+
+  gate_ok, last_audited = await _gate_and_repair("main")
+  if gate_ok and last_audited:
+    saved = await _save_checkpoint(session, last_audited)
+    has_clean_ckpt = saved > 0
+    await session.log(f"APEX_CKPT_SAVED stage=main files={saved}")
+
+  # Amnesic Red-Team Verifier Pass (zero prior history, fresh independent audit)
+  left = session.time_left()
+  if (
+      ENABLE_REDTEAM
+      and gate_ok
+      and last_audited
+      and (left is None or left > 1200)
+  ):
+    await session.log(f"APEX_REDTEAM_START files={len(last_audited)} left={left}")
+    redteam_prompt = (
+        "[APEX AMNESIC RED-TEAM ENGINEERING AUDIT — FRESH INDEPENDENT REVIEW]\n"
+        "You are an independent licensed PE reviewer with ZERO prior context. "
+        "Another engineer already wrote the deliverable files listed below. "
+        "Your mission is to ruthlessly audit and improve them WITHOUT breaking them:\n"
+        "1. Read `/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md` and check EVERY governing "
+        "Addendum/RFI/AHJ/Rev override — confirm NO superseded revision value was used.\n"
+        "2. Write and run an independent Python verification script `/tmp/_apex_redteam.py` "
+        "to check physical orders of magnitude, unit consistency (`kW` vs `kVA`, `psi` vs `kPa`, "
+        "`ft` vs `m`, `psf` vs `kPa`), governing code limits (G=1), Excel formulas/cached values "
+        "(including inside `submission.zip` if present), and CAD/IFC geometry/clearances.\n"
+        "3. Check Economic / Parametric Optimization (`O'`): if any member/cable/zone is "
+        "unnecessarily oversized vs. the catalog or a zoned schedule can cut cost/weight "
+        "while preserving 100% hard-gate compliance (G=1), optimize and update the deliverables "
+        "(re-packing `submission.zip` cleanly if required).\n"
+        "4. If everything already passes 100% and is cost-optimal, leave the deliverables intact "
+        "and confirm in your summary.\n\n"
+        f"Deliverables on disk:\n{json.dumps(last_audited[:50], indent=2)}\n\n"
+        f"Original Task Specification:\n{session.instruction}"
+    )
+    rt_ans, rt_code = await _run_hermes_pass(redteam_prompt, "redteam")
+    rt_ok, rt_audited = await _gate_and_repair("redteam")
+    if rt_ok and rt_audited:
+      if rt_ans and not _is_transient_rate_error(rt_ans):
+        last_answer = rt_ans
+      saved = await _save_checkpoint(session, rt_audited)
+      await session.log(f"APEX_REDTEAM_COMMITTED files={saved}")
+    elif has_clean_ckpt:
+      restored = await _restore_checkpoint(session)
+      await session.log(f"APEX_REDTEAM_ROLLBACK restored={restored} rt_code={rt_code}")
 
   if total_in or total_out or total_read:
     await session.usage(

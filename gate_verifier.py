@@ -248,9 +248,58 @@ def snapshot_mtimes(workdir: str | pathlib.Path) -> dict[str, float]:
   return snap
 
 
+def check_zip(path: pathlib.Path) -> list[GateFinding]:
+  findings: list[GateFinding] = []
+  try:
+    with zipfile.ZipFile(path, "r") as zf:
+      infos = [i for i in zf.infolist() if not i.is_dir()]
+      if not infos:
+        return [GateFinding("CRITICAL", str(path), "ZIP_EMPTY", "ZIP archive contains no files")]
+      bad = zf.testzip()
+      if bad is not None:
+        return [GateFinding("CRITICAL", str(path), "ZIP_CORRUPT", f"Corrupt member: {bad}")]
+      import tempfile
+      with tempfile.TemporaryDirectory(prefix="apex-zip-") as td:
+        td_path = pathlib.Path(td)
+        for info in infos[:200]:
+          if info.file_size == 0:
+            findings.append(GateFinding("CRITICAL", f"{path}!{info.filename}", "EMPTY_FILE", "0-byte file inside ZIP"))
+            continue
+          if info.file_size > 50 * 1024 * 1024:
+            continue
+          ext = pathlib.Path(info.filename).suffix.lower()
+          if ext not in (".xlsx", ".docx", ".pdf", ".ifc", ".dxf", ".json", ".csv", ".md", ".txt", ".yaml", ".yml"):
+            continue
+          out_f = td_path / pathlib.Path(info.filename).name
+          out_f.write_bytes(zf.read(info))
+          sub: list[GateFinding] = []
+          if ext == ".xlsx":
+            sub = check_xlsx(out_f)
+          elif ext == ".docx":
+            sub = check_docx(out_f)
+          elif ext == ".pdf":
+            sub = check_pdf(out_f)
+          elif ext == ".ifc":
+            sub = check_ifc(out_f)
+          elif ext == ".dxf":
+            sub = check_dxf(out_f)
+          elif ext == ".json":
+            sub = check_json(out_f)
+          elif ext == ".csv":
+            sub = check_csv(out_f)
+          elif ext in (".md", ".txt", ".yaml", ".yml"):
+            sub = check_text(out_f)
+          for f in sub:
+            findings.append(GateFinding(f.severity, f"{path}!{info.filename}", f.code, f.detail))
+  except (zipfile.BadZipFile, OSError) as exc:
+    findings.append(GateFinding("CRITICAL", str(path), "ZIP_CORRUPT", str(exc)))
+  return findings
+
+
 def audit_workspace(
     workdir: str | pathlib.Path,
     baseline_mtimes: dict[str, float] | None = None,
+    require_deliverables: bool = False,
 ) -> dict[str, Any]:
   root = pathlib.Path(workdir)
   findings: list[GateFinding] = []
@@ -279,7 +328,9 @@ def audit_workspace(
       findings.append(GateFinding("CRITICAL", rel, "EMPTY_FILE", "0-byte deliverable file"))
       continue
     ext = p.suffix.lower()
-    if ext == ".xlsx":
+    if ext == ".zip":
+      findings.extend(check_zip(p))
+    elif ext == ".xlsx":
       findings.extend(check_xlsx(p))
     elif ext == ".docx":
       findings.extend(check_docx(p))
@@ -295,6 +346,16 @@ def audit_workspace(
       findings.extend(check_csv(p))
     elif ext in (".md", ".txt", ".yaml", ".yml"):
       findings.extend(check_text(p))
+
+  if require_deliverables and not audited:
+    findings.append(
+        GateFinding(
+            "CRITICAL",
+            str(root),
+            "NO_DELIVERABLES_WRITTEN",
+            "No new or modified deliverable files were written in the workspace.",
+        )
+    )
 
   crit = [f for f in findings if f.severity in ("CRITICAL", "MAJOR")]
   return {
@@ -312,7 +373,6 @@ def ple_eq1_score(p_frac: float, hard_gates_ok: bool, o_prime: float) -> float:
   return 0.4 * p + 0.6 * g * o
 
 
-
 def check_dxf(path: pathlib.Path) -> list[GateFinding]:
   findings: list[GateFinding] = []
   try:
@@ -323,12 +383,184 @@ def check_dxf(path: pathlib.Path) -> list[GateFinding]:
     findings.append(GateFinding("CRITICAL", str(path), "UNREADABLE_DXF", f"{exc}"))
   return findings
 
+
+_REV_RE = re.compile(r"(?:^|[_\-\s])rev[_\-\s]?([0-9]+|[A-Z])(?=[_\-\s.]|$)", re.IGNORECASE)
+_AUTH_PATTERNS: list[tuple[str, int, re.Pattern[str]]] = [
+    ("AHJ_Letter", 80, re.compile(r"(ahj|plan[_\-\s]?check|building[_\-\s]?dept|inspector)", re.I)),
+    ("Addendum", 70, re.compile(r"(addend|add[_\-\s]?[0-9]|bulletin)", re.I)),
+    ("RFI_Response", 60, re.compile(r"(rfi|clarif|correspond|email|memo|response)", re.I)),
+    ("Field_Directive", 50, re.compile(r"(field[_\-\s]?dir|change[_\-\s]?order|asi\b)", re.I)),
+    ("IFC", 40, re.compile(r"(\bifc\b|issued[_\-\s]?for[_\-\s]?const|for[_\-\s]?construction)", re.I)),
+    ("Bid", 30, re.compile(r"(\bbid\b|tender|quote|pricing|catalog)", re.I)),
+    ("Permit", 20, re.compile(r"(permit|submittal)", re.I)),
+    ("Preliminary", 10, re.compile(r"(prelim|draft|concept|dd\b|sd\b)", re.I)),
+]
+
+
+def _classify_authority(rel: str) -> tuple[str, int]:
+  for name, rank, pat in _AUTH_PATTERNS:
+    if pat.search(rel):
+      return name, rank
+  return "Standard", 25
+
+
+def _rev_sort_key(tag: str) -> tuple[int, str]:
+  t = tag.upper()
+  if t.isdigit():
+    return (1, f"{int(t):05d}")
+  return (0, t)
+
+
+def build_revision_graph(workdir: str | pathlib.Path, out_md: str | pathlib.Path) -> str:
+  root = pathlib.Path(workdir)
+  all_files: list[str] = []
+  if root.exists():
+    for p in sorted(root.rglob("*")):
+      if not p.is_file():
+        continue
+      rel = str(p.relative_to(root))
+      if any(part.startswith(".") or part == "__pycache__" for part in p.relative_to(root).parts):
+        continue
+      all_files.append(rel)
+
+  # Detect superseded sibling revisions (e.g. RevA vs RevC, Rev1 vs Rev2)
+  rev_groups: dict[tuple[str, str], list[tuple[tuple[int, str], str, str]]] = {}
+  for rel in all_files:
+    m = _REV_RE.search(pathlib.Path(rel).stem)
+    if m:
+      stem_norm = _REV_RE.sub("", pathlib.Path(rel).stem).strip("_- ").lower()
+      ext = pathlib.Path(rel).suffix.lower()
+      rev_groups.setdefault((stem_norm, ext), []).append((_rev_sort_key(m.group(1)), m.group(1), rel))
+
+  superseded: dict[str, str] = {}
+  latest_revs: list[str] = []
+  for _, items in rev_groups.items():
+    if len(items) >= 2:
+      items.sort(key=lambda x: x[0])
+      winner_tag, winner_rel = items[-1][1], items[-1][2]
+      latest_revs.append(f"- **GOVERNING (Rev {winner_tag}):** `{winner_rel}`")
+      for _, old_tag, old_rel in items[:-1]:
+        superseded[old_rel] = f"Superseded by Rev {winner_tag} (`{winner_rel}`)"
+
+  ranked = []
+  for rel in all_files:
+    auth, score = _classify_authority(rel)
+    if score >= 40 and rel not in superseded:
+      ranked.append((score, auth, rel))
+  ranked.sort(key=lambda x: (-x[0], x[2]))
+
+  templates = [r for r in all_files if "template" in r.lower()]
+  models = [r for r in all_files if pathlib.Path(r).suffix.lower() in (".ifc", ".dxf", ".dwg", ".step", ".stp")]
+
+  lines = [
+      "# SINGLE SOURCE OF TRUTH — Revision Authority Graph (Zero-Token Pre-Index)",
+      f"- Workspace: `{root}` | Total files: `{len(all_files)}`",
+      "- Hierarchy: `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary`",
+      "",
+      "## 1. High-Authority Governing Documents (Read FIRST)",
+  ]
+  if ranked:
+    for _, auth, rel in ranked[:35]:
+      lines.append(f"- `[{auth}]` `{rel}`")
+  else:
+    lines.append("- *(No explicit AHJ/Addendum/RFI filenames detected; verify dates inside PDFs/emails.)*")
+
+  lines.append("")
+  lines.append("## 2. SUPERSEDED Revisions (DO NOT USE FOR CALCULATIONS)")
+  if superseded:
+    for old_rel, reason in sorted(superseded.items()):
+      lines.append(f"- **SUPERSEDED:** `{old_rel}` -> {reason}")
+  else:
+    lines.append("- *(No duplicate RevA/RevB filename pairs detected; still verify internal document dates.)*")
+
+  if latest_revs:
+    lines.append("")
+    lines.append("## 3. Latest Active Revisions")
+    lines.extend(latest_revs[:25])
+
+  if templates:
+    lines.append("")
+    lines.append("## 4. Deliverable Templates")
+    lines.extend([f"- `{t}`" for t in templates[:20]])
+
+  if models:
+    lines.append("")
+    lines.append("## 5. CAD / BIM Models")
+    lines.extend([f"- `{m}`" for m in models[:20]])
+
+  md = "\n".join(lines) + "\n"
+  out_path = pathlib.Path(out_md)
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  out_path.write_text(md, encoding="utf-8")
+
+  summary = (
+      f"TOTAL_FILES={len(all_files)} | HIGH_AUTH={len(ranked)} | "
+      f"SUPERSEDED={len(superseded)} | TEMPLATES={len(templates)} | CAD_BIM={len(models)}\n"
+      + "GOVERNING_TOP: " + ", ".join(r[2] for r in ranked[:15]) + "\n"
+      + ("SUPERSEDED_FILES: " + ", ".join(sorted(superseded.keys())[:10]) + "\n" if superseded else "")
+      + ("TEMPLATES: " + ", ".join(templates[:10]) + "\n" if templates else "")
+      + "FULL_GRAPH_PATH: " + str(out_path)
+  )
+  return summary
+
+
+def save_checkpoint(workdir: str | pathlib.Path, audited: list[str], ckpt_dir: str | pathlib.Path) -> int:
+  import shutil
+  root = pathlib.Path(workdir)
+  dst = pathlib.Path(ckpt_dir)
+  if dst.exists():
+    shutil.rmtree(dst, ignore_errors=True)
+  dst.mkdir(parents=True, exist_ok=True)
+  saved = 0
+  manifest: list[str] = []
+  for rel in audited:
+    src_f = root / rel
+    if src_f.is_file() and src_f.stat().st_size <= 95 * 1024 * 1024:
+      target = dst / "files" / rel
+      target.parent.mkdir(parents=True, exist_ok=True)
+      shutil.copy2(src_f, target)
+      manifest.append(rel)
+      saved += 1
+  (dst / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+  return saved
+
+
+def restore_checkpoint(workdir: str | pathlib.Path, ckpt_dir: str | pathlib.Path) -> int:
+  import shutil
+  root = pathlib.Path(workdir)
+  src = pathlib.Path(ckpt_dir)
+  mf = src / "manifest.json"
+  if not mf.is_file():
+    return 0
+  rels = json.loads(mf.read_text(encoding="utf-8"))
+  restored = 0
+  for rel in rels:
+    f = src / "files" / rel
+    if f.is_file():
+      target = root / rel
+      target.parent.mkdir(parents=True, exist_ok=True)
+      shutil.copy2(f, target)
+      restored += 1
+  return restored
+
+
 if __name__ == "__main__":
   import sys
   mode = sys.argv[1] if len(sys.argv) > 1 else "audit"
   target = sys.argv[2] if len(sys.argv) > 2 else "."
   if mode == "snapshot":
     print(json.dumps(snapshot_mtimes(target)))
+  elif mode == "revgraph":
+    out_md = sys.argv[3] if len(sys.argv) > 3 else "/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md"
+    print(build_revision_graph(target, out_md))
+  elif mode == "save_ckpt":
+    ckpt = sys.argv[3] if len(sys.argv) > 3 else "/tmp/_apex_checkpoint"
+    rels = json.loads(sys.argv[4]) if len(sys.argv) > 4 else []
+    print(save_checkpoint(target, rels, ckpt))
+  elif mode == "restore_ckpt":
+    ckpt = sys.argv[3] if len(sys.argv) > 3 else "/tmp/_apex_checkpoint"
+    print(restore_checkpoint(target, ckpt))
   else:
     base = json.loads(sys.argv[3]) if len(sys.argv) > 3 else None
-    print(json.dumps(audit_workspace(target, base)))
+    req = (sys.argv[4].lower() == "true") if len(sys.argv) > 4 else False
+    print(json.dumps(audit_workspace(target, base, require_deliverables=req)))
