@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+  "created": "2026-12-15T23:23:13Z",
+  "harness": {
+    "name": "apex-hermes",
+    "model_api": "gemini/gemini-3.8-flash",
+    "tree": "4efc56543a85a4cd7bd2f1eab1235dd5962c11344809b53d46145802f98f1478",
+    "files": {
+      ".devcontainer/devcontainer.json": "100644 a88e065e5692f8f89f51b0e181f670e132b38894",
+      ".github/workflows/run_ple.yml": "100644 475b62b2a318886945cf6b3a04ced0d4c705c5ca",
+      ".gitignore": "100644 c18dd8d83ceed1806b50b0aaa46beb7e335fff13",
+      "LICENSE": "100644 261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+      "README.md": "100644 f80b173f7d690151a2ad0af5d7d589d8401fd44e",
+      "WRITEUP.md": "100644 a621b09c58922e9717b068355e3da52ad8683e98",
+      "figures/figure1_architecture.png": "100644 5c65ff50021b7bcf76990754bd564ef2705a43fb",
+      "figures/figure2_pareto.png": "100644 678e23030791215f562dee857709ed36efa30fe1",
+      "figures/figure3_breakdown.png": "100644 5cfde84b6301f287d46a202c5920fadf1f782fe9",
+      "figures/summary.json": "100644 5a8a9fd4b7fbf79da2fdcd7e1bb0a177e30c4abd",
+      "gate_verifier.py": "100644 1c667648f059cad730eed99d3762dd24f0a55443",
+      "opt_helper.py": "100644 d1a6e91538c3acdc5b19914b464428ea49bc19de",
+      "run_ple_codespace.sh": "100644 4cdad07e44ee62f8430efe6be85ed9a45f98a773",
+      "serve.py": "100644 c8dde21e6d79641a58d16e5ac93e6af298e735b4",
+      "submission.yaml": "100644 c8c66cc6dc5a8d4d1d9550ed765625dfcf6db241",
+      "task_env/__init__.py": "100644 d5baef18ee181304641cec7c638976e752d72520",
+      "task_env/plugin.yaml": "100644 8c04ee1f503a556332508c006b98f7e8bb8594ec",
+      "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
+      "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
+    },
+    "commit": "62dbe97c3bb3ef5d4b10e07f9a7f4dad0e74ae63",
+    "dirty": true
+  },
+  "tasks": {
+    "wind-diaphragm-shear": {
+      "run": "apex-hermes-20261215-231230",
+      "trial": "wind-diaphragm-shear__WNiYzjR",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "4efc56543a85a4cd7bd2f1eab1235dd5962c11344809b53d46145802f98f1478",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {},
+      "final_message": "471bc43ead97ede75d835ee1558f96db0e2a76a0",
+      "deleted": [],
+      "skipped": []
+    }
+  }
+}
