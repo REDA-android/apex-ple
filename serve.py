@@ -235,17 +235,18 @@ def hermes_config(
 
 
 GATE_SCRIPT_PATH = HERE / "gate_verifier.py"
+OPT_HELPER_PATH = HERE / "opt_helper.py"
 MAX_REPAIR_ROUNDS = int(os.environ.get("APEX_MAX_REPAIR_ROUNDS", "2"))
 ENABLE_REDTEAM = os.environ.get("APEX_ENABLE_REDTEAM", "1").lower() in ("1", "true", "yes")
 CKPT_DIR = "/tmp/_apex_checkpoint"
 
 APEX_PROTOCOL = """
 ---
-[APEX-HERMES v6.0 ENGINEERING PROTOCOL]
+[APEX-HERMES v6.1 ENGINEERING PROTOCOL]
 1. **Single Source of Truth (`/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md`)**: Read `/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md` FIRST. Strictly enforce `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary` (break ties by latest date). NEVER use values from `SUPERSEDED` revisions.
-2. **Lightweight Memory (`/tmp/memory/DASHBOARD.md`)**: Keep `/tmp/memory/DASHBOARD.md` updated with governing constraints, unit basis (`kW` vs `kVA`, `psi` vs `kPa`, `ft` vs `m`, `psf` vs `kPa`), deliverable paths, and cost/optimization summary so long horizons stay grounded.
-3. **Executable Physics & Visual Verification**: Execute ALL engineering calculations in Python (never mental arithmetic). For PDF plans/drawings/details, render pages with `pdftoppm -png -r 180 <file.pdf> /tmp/page` and inspect them programmatically/visually—never rely solely on `pdftotext`.
-4. **Hard Gates First (G=1), Then Zoned/Parametric O' Optimization**: Achieve a 100% compliant baseline early, then run a Python optimization sweep (`scipy`/LP/discrete catalog search). Never assume constraints are infeasible on a uniform design—test zoned/piecewise schedules across bays/zones/circuits to minimize cost/weight while preserving G=1. For CAD/BIM/MEP routing, verify clearances, clash-free geometry, and unique IFC GlobalIds programmatically.
+2. **Decoupled Strategy Exploration (`/tmp/memory/DASHBOARD.md`)**: Before writing final deliverables, record 2-3 distinct engineering strategies (Safe Uniform vs. Zoned/Piecewise vs. Alternative Material/Route), unit basis (`kW` vs `kVA`, `psi` vs `kPa`, `ft` vs `m`), and deliverable paths in `/tmp/memory/DASHBOARD.md`.
+3. **Executable Physics & Visual Verification**: Execute ALL calculations in Python (never mental arithmetic). For PDF plans/drawings/details, render pages with `pdftoppm -png -r 180 <file.pdf> /tmp/page` and inspect them programmatically/visually—never rely solely on `pdftotext`.
+4. **Hard Gates First (G=1), Then Evolutionary/Grid O' Optimization (`/tmp/_apex_opt_helper.py`)**: Achieve a 100% compliant baseline early, then import `/tmp/_apex_opt_helper.py` (`grid_search` / `evolve_discrete`, logging to `/tmp/memory/EXP_LOG.md`) or `scipy` to minimize cost/weight across zoned schedules/catalogs while preserving G=1. For CAD/BIM/MEP routing, verify clearances, clash-free geometry, and unique IFC GlobalIds programmatically.
 5. **Pre-Finish Verification (`/tmp/_apex_spvt.py`)**: Write `/tmp/_apex_spvt.py` to verify every required deliverable path (including inside `submission.zip` if zipped), sheet/column names, zero `#REF!`/`#DIV/0!`/`NaN`/`TBD`, and physical bounds. It runs automatically alongside the zero-token deliverable gate.
 """
 
@@ -263,6 +264,10 @@ async def _preindex_and_init_gate(session: taskbridge.Session) -> tuple[str | No
   baseline_json = None
   index_note = ""
   try:
+    if OPT_HELPER_PATH.is_file():
+      await session.write_file(
+          "/tmp/_apex_opt_helper.py", OPT_HELPER_PATH.read_text(encoding="utf-8")
+      )
     if GATE_SCRIPT_PATH.is_file():
       await session.write_file(
           "/tmp/_apex_gate.py", GATE_SCRIPT_PATH.read_text(encoding="utf-8")
@@ -278,7 +283,7 @@ async def _preindex_and_init_gate(session: taskbridge.Session) -> tuple[str | No
           timeout_sec=30,
       )
       await session.exec(
-          "mkdir -p /tmp/memory && test -f /tmp/memory/DASHBOARD.md || printf '# Engineering Dashboard\\n\\n- Governing Authority Overrides:\\n- Unit Basis:\\n- Deliverable Paths:\\n- Optimization (O\\x27) Notes:\\n' > /tmp/memory/DASHBOARD.md",
+          "mkdir -p /tmp/memory && test -f /tmp/memory/DASHBOARD.md || printf '# Engineering Dashboard\\n\\n- Governing Authority Overrides:\\n- Candidate Strategies (Uniform vs Zoned):\\n- Unit Basis:\\n- Deliverable Paths:\\n- Optimization (O\\x27) Notes:\\n' > /tmp/memory/DASHBOARD.md",
           timeout_sec=10,
       )
       if rev_res.get("exit_code") == 0 and rev_res.get("output"):
@@ -578,22 +583,21 @@ async def solve(session: taskbridge.Session) -> str:
   ):
     await session.log(f"APEX_REDTEAM_START files={len(last_audited)} left={left}")
     redteam_prompt = (
-        "[APEX AMNESIC RED-TEAM ENGINEERING AUDIT — FRESH INDEPENDENT REVIEW]\n"
-        "You are an independent licensed PE reviewer with ZERO prior context. "
-        "Another engineer already wrote the deliverable files listed below. "
-        "Your mission is to ruthlessly audit and improve them WITHOUT breaking them:\n"
-        "1. Read `/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md` and check EVERY governing "
-        "Addendum/RFI/AHJ/Rev override — confirm NO superseded revision value was used.\n"
+        "[APEX AMNESIC RED-TEAM ENGINEERING AUDIT — ADVERSARIAL PE REVIEW]\n"
+        "You are an independent, skeptical licensed PE reviewer with ZERO prior context. "
+        "Assume the previous engineer made subtle revision, unit, schema, or zoning mistakes. "
+        "Every claim you accept must be verified against ground-truth files:\n"
+        "1. Read `/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md` and `/tmp/memory/EXP_LOG.md` (if present) "
+        "and verify EVERY governing Addendum/RFI/AHJ/Rev override — confirm NO superseded revision was used.\n"
         "2. Write and run an independent Python verification script `/tmp/_apex_redteam.py` "
-        "to check physical orders of magnitude, unit consistency (`kW` vs `kVA`, `psi` vs `kPa`, "
-        "`ft` vs `m`, `psf` vs `kPa`), governing code limits (G=1), Excel formulas/cached values "
+        "to check physical orders of magnitude, unit homogeneity (`kW` vs `kVA`, `psi` vs `kPa`, "
+        "`ft` vs `m`, `psf` vs `kPa`), governing code limits (G=1), exact deliverable filenames/sheet headers "
         "(including inside `submission.zip` if present), and CAD/IFC geometry/clearances.\n"
-        "3. Check Economic / Parametric Optimization (`O'`): if any member/cable/zone is "
-        "unnecessarily oversized vs. the catalog or a zoned schedule can cut cost/weight "
-        "while preserving 100% hard-gate compliance (G=1), optimize and update the deliverables "
-        "(re-packing `submission.zip` cleanly if required).\n"
-        "4. If everything already passes 100% and is cost-optimal, leave the deliverables intact "
-        "and confirm in your summary.\n\n"
+        "3. Challenge Cost & Zoning (`O'`): using `/tmp/_apex_opt_helper.py`, check if any member/cable/zone "
+        "is oversized vs. the catalog or if a zoned schedule cuts cost/weight while preserving G=1. "
+        "Re-pack `submission.zip` cleanly if updated.\n"
+        "4. If everything already passes 100% with exact schemas and is cost-optimal, leave the deliverables "
+        "intact and confirm in your summary.\n\n"
         f"Deliverables on disk:\n{json.dumps(last_audited[:50], indent=2)}\n\n"
         f"Original Task Specification:\n{session.instruction}"
     )
