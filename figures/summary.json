@@ -1,18 +1,8 @@
 {
   "total_tasks": 29,
   "recorded_tasks": 7,
-  "mean_score_over_29": 0.0049,
+  "mean_score_over_29": 0.0101,
   "tasks": {
-    "wind-diaphragm-shear": {
-      "id": "wind-diaphragm-shear",
-      "score": 0.0,
-      "status": "ok",
-      "seconds": 962,
-      "tokens_in": 0,
-      "tokens_out": 0,
-      "files": 0,
-      "model": "gemini/gemini-4-hydrogen"
-    },
     "roof-deck-design": {
       "id": "roof-deck-design",
       "files": 0,
@@ -42,6 +32,16 @@
       "tokens_in": 0,
       "tokens_out": 0,
       "model": "openai-compatible/moonshotai/kimi-k3.1-pro"
+    },
+    "wind-diaphragm-shear": {
+      "id": "wind-diaphragm-shear",
+      "files": 0,
+      "score": 0.150794,
+      "status": "ok",
+      "seconds": 3381,
+      "tokens_in": 39846910,
+      "tokens_out": 219410,
+      "model": "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b"
     },
     "seismic-diaphragm-shear": {
       "id": "seismic-diaphragm-shear",
