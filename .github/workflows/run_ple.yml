@@ -31,6 +31,11 @@ on:
         required: false
         default: "1"
         type: string
+      enable_redteam:
+        description: "1 to enable Amnesic Red-Team pass, 0 to save API quota during dev runs"
+        required: false
+        default: "0"
+        type: string
 
 permissions:
   contents: write
@@ -78,6 +83,7 @@ jobs:
           GEMINI_MODEL: ${{ inputs.gemini_model }}
           TASK_LIST: ${{ inputs.tasks }}
           ATTEMPTS: ${{ inputs.attempts }}
+          ENABLE_REDTEAM: ${{ inputs.enable_redteam }}
         run: |
           set -euo pipefail
           cd /tmp/ple-runner
@@ -104,6 +110,7 @@ jobs:
             cp -r "${{ github.workspace }}" /tmp/apex-entry
             rm -rf /tmp/apex-entry/.git
             sed -i "s|google-cloud/gemini-4-neon|${NVIDIA_MODEL}\nmodel_base_url: https://integrate.api.nvidia.com/v1|g" /tmp/apex-entry/submission.yaml
+            sed -i "s|APEX_ENABLE_REDTEAM: \"1\"|APEX_ENABLE_REDTEAM: \"${ENABLE_REDTEAM}\"|g" /tmp/apex-entry/submission.yaml
             umask 077
             printf "HF_TOKEN=%s\nMODEL_API_KEY=%s\n" "$HF_TOKEN" "$NVIDIA_KEY" > local.env
             kit_check_retry /tmp/apex-entry
@@ -117,6 +124,7 @@ jobs:
           else
             test -n "$GEMINI_KEY" || { echo "Missing GitHub Secret: GEMINI_API_KEY"; exit 1; }
             sed -i "s|google-cloud/gemini-4-neon|${GEMINI_MODEL}|g" "${{ github.workspace }}/submission.yaml"
+            sed -i "s|APEX_ENABLE_REDTEAM: \"1\"|APEX_ENABLE_REDTEAM: \"${ENABLE_REDTEAM}\"|g" "${{ github.workspace }}/submission.yaml"
             umask 077
             printf "HF_TOKEN=%s\nGEMINI_API_KEY=%s\n" "$HF_TOKEN" "$GEMINI_KEY" > local.env
             kit_check_retry "${{ github.workspace }}"
