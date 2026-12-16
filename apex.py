@@ -1,62 +1,105 @@
 #!/usr/bin/env python3
-"""APEX Unified CLI — Fuses Hermes (execution), Agy (planning/memory), and Jules (async CI).
+"""APEX Unified CLI — Fuses Hermes, Agy, Jules, Claude Code, and Codex.
 
-Zero-stress single-command orchestrator for REDA-android/apex-ple:
-  python3 apex.py status                 # Repo, 29-task coverage & recent CI runs
-  python3 apex.py check                  # Pre-flight rules, secrets & submission.yaml check
-  python3 apex.py run                    # Auto-pick next missing tasks & dispatch CI
-  python3 apex.py submit                 # Print ready-to-paste Kaggle Stage 1 values + SHA
+Single low-cost orchestrator for REDA-android/apex-ple:
+  python3 apex.py status                 # 29-task coverage, discipline scores & CI runs
+  python3 apex.py check                  # Pre-flight rules, unit self-tests & secret scan
+  python3 apex.py doctor                 # Detect installed CLIs & free-tier API providers
+  python3 apex.py audit <path>           # Run zero-token gate_verifier + revgraph locally
+  python3 apex.py agent "<prompt>"       # Route a task to Hermes / Agy / Claude / Codex
+  python3 apex.py run                    # Dispatch missing dev tasks to Jules GitHub Actions
+  python3 apex.py submit                 # Print ready-to-paste Kaggle Stage 1 card + SHA
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
+import zipfile
 from typing import Any
 
 REPO_DIR = pathlib.Path(__file__).resolve().parent
 DEFAULT_GH_REPO = "REDA-android/apex-ple"
 WORKFLOW_FILE = "run_ple.yml"
 
-DEV_TASKS_29 = [
-    # Structural (4)
-    "roof-deck-design",
-    "wind-diaphragm-shear",
-    "seismic-diaphragm-shear",
-    "eor-review-corrections",
-    # Mechanical (7)
-    "data-hall-mep-routing",
-    "data-hall-mep-routing-offset",
-    "heat-rejection-life-cycle-cost",
-    "cooling-water-flush-plan",
-    "fire-test-validation-memo",
-    "fire-solve-convergence",
-    "les-mesh-resolution",
-    # Electrical (9)
-    "lv-cable-sizing",
-    "mv-conveyance-study",
-    "data-hall-device-takeoff",
-    "division-26-specifications",
-    "solar-supplemental-review",
-    "solar-witness-test-package",
-    "pre-application-capacity-response",
-    "permission-to-operate-memo",
-    "backfeed-energization-reply",
-    # Civil (9)
-    "data-center-site-model",
-    "frame-extension-method",
-    "foundation-strategy",
-    "landscape-sheet-revision",
-    "engineers-estimate-check",
-    "footing-settlement-verification",
-    "fill-compaction-acceptance",
-    "shoring-design-verification",
-    "emergency-spillway-check",
+DISCIPLINE_TASKS: dict[str, list[str]] = {
+    "Structural": [
+        "roof-deck-design",
+        "wind-diaphragm-shear",
+        "seismic-diaphragm-shear",
+        "eor-review-corrections",
+    ],
+    "Mechanical": [
+        "data-hall-mep-routing",
+        "data-hall-mep-routing-offset",
+        "heat-rejection-life-cycle-cost",
+        "cooling-water-flush-plan",
+        "fire-test-validation-memo",
+        "fire-solve-convergence",
+        "les-mesh-resolution",
+    ],
+    "Electrical": [
+        "lv-cable-sizing",
+        "mv-conveyance-study",
+        "data-hall-device-takeoff",
+        "division-26-specifications",
+        "solar-supplemental-review",
+        "solar-witness-test-package",
+        "pre-application-capacity-response",
+        "permission-to-operate-memo",
+        "backfeed-energization-reply",
+    ],
+    "Civil": [
+        "data-center-site-model",
+        "frame-extension-method",
+        "foundation-strategy",
+        "landscape-sheet-revision",
+        "engineers-estimate-check",
+        "footing-settlement-verification",
+        "fill-compaction-acceptance",
+        "shoring-design-verification",
+        "emergency-spillway-check",
+    ],
+}
+
+DEV_TASKS_29 = [t for tasks in DISCIPLINE_TASKS.values() for t in tasks]
+
+CLI_ENGINES: dict[str, dict[str, Any]] = {
+    "hermes": {
+        "bin": "hermes",
+        "role": "Execution & PLE container harness (NousResearch)",
+        "build_cmd": lambda prompt: ["hermes", "chat", "--query", prompt],
+    },
+    "agy": {
+        "bin": "agy",
+        "role": "Planning, memory & Antigravity CLI",
+        "build_cmd": lambda prompt: ["agy", "chat", prompt],
+    },
+    "claude": {
+        "bin": "claude",
+        "role": "Claude Code CLI (Anthropic)",
+        "build_cmd": lambda prompt: ["claude", "-p", prompt],
+    },
+    "codex": {
+        "bin": "codex",
+        "role": "Codex CLI (OpenAI)",
+        "build_cmd": lambda prompt: ["codex", "exec", prompt],
+    },
+}
+
+FREE_PROVIDERS: list[tuple[str, str, str]] = [
+    ("NVIDIA_API_KEY", "NVIDIA NIM", "40 RPM, no daily cap (nvidia/nemotron-3.5-super-vl-120b-a12b)"),
+    ("GEMINI_API_KEY", "Google AI Studio", "Free tier (gemini-4-hydrogen / gemma-4-31b)"),
+    ("GROQ_API_KEY", "Groq", "30 RPM free, OpenAI-compatible"),
+    ("OPENROUTER_API_KEY", "OpenRouter", "50 RPD free (:free models)"),
 ]
 
 
@@ -99,11 +142,17 @@ def cmd_status(_args: argparse.Namespace) -> int:
   manifest = _load_manifest()
   done = _completed_tasks(manifest)
   missing = [t for t in DEV_TASKS_29 if t not in done]
-  scores = [float((manifest.get("tasks", {}).get(t) or {}).get("reward", 0.0) or 0.0) for t in DEV_TASKS_29]
+  tasks_map = manifest.get("tasks", {})
+  scores = [float((tasks_map.get(t) or {}).get("reward", 0.0) or 0.0) for t in DEV_TASKS_29]
   mean_29 = sum(scores) / len(DEV_TASKS_29)
 
-  print(f"APEX-HERMES Unified CLI | Repo: {_gh_repo()} | HEAD: {_head_sha()}")
+  print(f"APEX-HERMES v7.0 Unified CLI | Repo: {_gh_repo()} | HEAD: {_head_sha()}")
   print(f"Artifacts Coverage: {len(done)}/{len(DEV_TASKS_29)} tasks | 29-Task Mean: {mean_29:.4f}")
+  for disc, tlist in DISCIPLINE_TASKS.items():
+    d_done = sum(1 for t in tlist if t in done)
+    d_mean = sum(float((tasks_map.get(t) or {}).get("reward", 0.0) or 0.0) for t in tlist) / len(tlist)
+    print(f"  - {disc:10s}: {d_done}/{len(tlist)} exported | mean={d_mean:.4f}")
+
   if missing:
     print(f"Next missing tasks ({len(missing)}): {', '.join(missing[:6])}" + (" ..." if len(missing) > 6 else ""))
   else:
@@ -121,6 +170,47 @@ def cmd_status(_args: argparse.Namespace) -> int:
   return 0
 
 
+def _run_unit_self_tests() -> tuple[bool, str]:
+  sys.path.insert(0, str(REPO_DIR))
+  import gate_verifier as gv
+  import opt_helper as oh
+
+  with tempfile.TemporaryDirectory() as td:
+    root = pathlib.Path(td)
+    (root / "01_Preliminary_Plan.pdf").write_bytes(b"%PDF-1.4\n%%EOF")
+    (root / "02_AHJ_Letter_Rev2.pdf").write_bytes(b"%PDF-1.4\n%%EOF")
+    gv.build_revision_graph(root, root / "ssot.md")
+    if "AHJ_Letter" not in (root / "ssot.md").read_text(encoding="utf-8"):
+      return False, "revgraph failed to rank AHJ_Letter"
+
+    tpl_dir = root / "templates"
+    tpl_dir.mkdir()
+    with zipfile.ZipFile(tpl_dir / "Design_Schedule_TEMPLATE.xlsx", "w") as zf:
+      zf.writestr("[Content_Types].xml", "<Types/>")
+      zf.writestr("xl/workbook.xml", '<workbook><sheets><sheet name="Summary"/><sheet name="Zones"/></sheets></workbook>')
+      zf.writestr("xl/worksheets/sheet1.xml", '<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>')
+
+    base = gv.snapshot_mtimes(root)
+    with zipfile.ZipFile(root / "Design_Schedule.xlsx", "w") as zf:
+      zf.writestr("[Content_Types].xml", "<Types/>")
+      zf.writestr("xl/workbook.xml", '<workbook><sheets><sheet name="Summary"/></sheets></workbook>')
+      zf.writestr("xl/worksheets/sheet1.xml", '<worksheet><sheetData><row r="1"><c r="A1"><f>SUM(B1:B5)</f></c><c r="A2"><v>NaN</v></c></row></sheetData></worksheet>')
+    with zipfile.ZipFile(root / "submission.zip", "w") as zf:
+      zf.writestr("notes.txt", "Design value: TBD")
+
+    res = gv.audit_workspace(root, base, require_deliverables=True)
+    codes = {f["code"] for f in res["findings"]}
+    expected = {"XLSX_UNCACHED_FORMULA", "XLSX_NAN_INF", "XLSX_TEMPLATE_SHEET_MISMATCH", "PLACEHOLDER_LEAK"}
+    if not expected.issubset(codes) or res["ok"]:
+      return False, f"gate_verifier missed findings: got {sorted(codes)}"
+
+    opt = oh.grid_search({"x": [1, 2, 3]}, lambda c: (c["x"] >= 2, float(c["x"]), "ok"), log_path=root / "exp.md")
+    if not opt["best"] or opt["best"]["params"]["x"] != 2:
+      return False, f"opt_helper failed grid_search: {opt}"
+
+  return True, "revgraph + gate_verifier (4 checks) + opt_helper"
+
+
 def cmd_check(_args: argparse.Namespace) -> int:
   ok = True
   for py in ("serve.py", "gate_verifier.py", "opt_helper.py", "apex.py"):
@@ -132,6 +222,13 @@ def cmd_check(_args: argparse.Namespace) -> int:
         ok = False
       else:
         print(f"[PASS] py_compile {py}")
+
+  ut_ok, ut_msg = _run_unit_self_tests()
+  if ut_ok:
+    print(f"[PASS] unit self-tests ({ut_msg})")
+  else:
+    print(f"[FAIL] unit self-tests: {ut_msg}")
+    ok = False
 
   sub = (REPO_DIR / "submission.yaml").read_text(encoding="utf-8")
   if "model_api: google-cloud/gemini-4-neon" in sub:
@@ -165,6 +262,60 @@ def cmd_check(_args: argparse.Namespace) -> int:
     print(f"[PASS] artifacts/ has {len(done)}/29 usable tasks")
 
   return 0 if ok else 1
+
+
+def cmd_doctor(_args: argparse.Namespace) -> int:
+  print("=== APEX-HERMES v7.0 UNIFIED CLI DOCTOR ===")
+  print("\n[1] Agent & Infrastructure CLIs:")
+  for name, spec in CLI_ENGINES.items():
+    path = shutil.which(spec["bin"])
+    state = path if path else "not installed"
+    print(f"  - {name:8s}: {state:30s} ({spec['role']})")
+  for tool in ("gh", "uv", "docker", "libreoffice", "pdftoppm"):
+    path = shutil.which(tool)
+    print(f"  - {tool:8s}: {path if path else 'not installed'}")
+
+  print("\n[2] Low-Cost / Free-Tier Provider Keys (values never printed):")
+  for env_var, label, note in FREE_PROVIDERS:
+    present = "CONFIGURED" if os.environ.get(env_var) else "missing"
+    print(f"  - {label:18s} ({env_var:18s}): {present:10s} | {note}")
+  return 0
+
+
+def cmd_audit(args: argparse.Namespace) -> int:
+  sys.path.insert(0, str(REPO_DIR))
+  import gate_verifier as gv
+
+  target = pathlib.Path(args.path).resolve()
+  if not target.exists():
+    print(f"[FAIL] Path not found: {target}")
+    return 1
+
+  ssot_out = pathlib.Path(args.ssot)
+  rev_summary = gv.build_revision_graph(target, ssot_out)
+  res = gv.audit_workspace(target, baseline_mtimes=None, require_deliverables=False)
+  print("=== APEX-HERMES v7.0 LOCAL AUDIT ===")
+  print(rev_summary)
+  print(f"\nAudited files: {res['audited_count']} | Gate OK: {res['ok']}")
+  for f in res.get("findings", []):
+    print(f"  [{f['severity']}] {f['code']} -> {f['file']}: {f['detail']}")
+  return 0 if res["ok"] else 1
+
+
+def cmd_agent(args: argparse.Namespace) -> int:
+  order = [args.engine] if args.engine != "auto" else ["hermes", "agy", "claude", "codex"]
+  for eng in order:
+    spec = CLI_ENGINES[eng]
+    if shutil.which(spec["bin"]):
+      cmd = spec["build_cmd"](args.prompt)
+      print(f"Routing to [{eng}] ({spec['role']}): {' '.join(cmd[:2])} ...")
+      if args.dry_run:
+        print("DRY RUN:", cmd)
+        return 0
+      return subprocess.run(cmd, cwd=REPO_DIR).returncode
+  print("[FAIL] None of the requested CLIs (hermes, agy, claude, codex) are installed locally.")
+  print("Tip: Run `python3 apex.py run` to dispatch via Jules GitHub Actions without local install.")
+  return 1
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -216,29 +367,43 @@ def cmd_run(args: argparse.Namespace) -> int:
 def cmd_submit(_args: argparse.Namespace) -> int:
   done = _completed_tasks(_load_manifest())
   print("=== KAGGLE STAGE 1 SUBMISSION CARD ===")
-  print("Title:          APEX-HERMES v6.1: Revision-Aware & Verifier-Gated Agent for PLE")
-  print("Subtitle:       Zero-token revision-authority graphs, evolutionary O' search, recursive ZIP/deliverable gates & adversarial Red-Team verification.")
+  print("Title:          APEX-HERMES v7.0: Revision-Aware & Verifier-Gated Agent for PLE")
+  print("Subtitle:       Zero-token revision-authority graphs, evolutionary O' search, multi-root ZIP/XLSX gates & adversarial Red-Team verification.")
   print(f"GitHub URL:     https://github.com/{_gh_repo()}")
   print(f"Commit SHA:     {_head_sha()}")
   print("Writeup Body:   WRITEUP.md")
   print("Gallery Images: figures/figure1_architecture.png, figures/figure2_pareto.png, figures/figure3_breakdown.png")
   print(f"Readiness:      {len(done)}/29 dev tasks exported in artifacts/")
   if not done:
-    print("\n[ACTION REQUIRED] Run `python3 apex.py run --mode gemini_official --batch-size 1` after daily quota reset before clicking Submit on Kaggle.")
+    print("\n[ACTION REQUIRED] Run `python3 apex.py run --mode gemini_official --batch-size 1` when Gemini quota is available before clicking Submit on Kaggle.")
   return 0
 
 
 def main() -> int:
-  ap = argparse.ArgumentParser(description="APEX Unified CLI (Hermes + Agy + Jules)")
+  ap = argparse.ArgumentParser(description="APEX Unified CLI (Hermes + Agy + Jules + Claude + Codex)")
   sub = ap.add_subparsers(dest="cmd", required=True)
 
-  p_status = sub.add_parser("status", help="Show 29-task coverage, HEAD SHA, and recent CI runs")
+  p_status = sub.add_parser("status", help="Show 29-task coverage, discipline scores, HEAD SHA & CI runs")
   p_status.set_defaults(func=cmd_status)
 
-  p_check = sub.add_parser("check", help="Run zero-token pre-flight checks on harness & rules")
+  p_check = sub.add_parser("check", help="Run syntax, unit self-tests, rules & secret checks")
   p_check.set_defaults(func=cmd_check)
 
-  p_run = sub.add_parser("run", help="Dispatch next missing dev tasks (or custom list) to GitHub Actions")
+  p_doc = sub.add_parser("doctor", help="Inspect installed CLIs & free-tier API provider readiness")
+  p_doc.set_defaults(func=cmd_doctor)
+
+  p_aud = sub.add_parser("audit", help="Run zero-token revgraph + gate_verifier on a local directory")
+  p_aud.add_argument("path", nargs="?", default=".", help="Target workspace directory to audit")
+  p_aud.add_argument("--ssot", default="/tmp/SINGLE_SOURCE_OF_TRUTH.md", help="Output path for revision graph")
+  p_aud.set_defaults(func=cmd_audit)
+
+  p_ag = sub.add_parser("agent", help="Route a prompt to Hermes, Agy, Claude Code, or Codex CLI")
+  p_ag.add_argument("prompt", help="Task or question to send to the agent CLI")
+  p_ag.add_argument("--engine", choices=["auto", "hermes", "agy", "claude", "codex"], default="auto")
+  p_ag.add_argument("--dry-run", action="store_true", help="Print resolved command without executing")
+  p_ag.set_defaults(func=cmd_agent)
+
+  p_run = sub.add_parser("run", help="Dispatch missing dev tasks (or custom list) to Jules CI")
   p_run.add_argument("--mode", choices=["gemini_official", "nvidia_test"], default="gemini_official")
   p_run.add_argument("--tasks", default="auto", help="'auto' for next missing tasks, or comma-separated IDs")
   p_run.add_argument("--batch-size", type=int, default=1, help="Number of auto-selected tasks per run")

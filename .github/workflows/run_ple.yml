@@ -1,4 +1,4 @@
-name: Run PLE Dev Tasks (v5.0)
+name: Run PLE Dev Tasks (v7.0)
 
 on:
   workflow_dispatch:
@@ -158,7 +158,7 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add artifacts submission.yaml
-            git diff --staged --quiet || (git commit -m "Update verified PLE dev-set artifacts (v5.0)" && git push)
+            git diff --staged --quiet || (git commit -m "Update verified PLE dev-set artifacts (v7.0)" && git push)
           fi
           cd /tmp/ple-runner
           uv run python -m kit artifacts "${{ github.workspace }}" || true

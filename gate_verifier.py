@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Zero-Token Deterministic Pre-Finish Gate Suite for APEX-PLE v3.0.
+"""Zero-Token Deterministic Pre-Finish Gate Suite for APEX-HERMES v7.0.
 
 Stdlib-only verifier module that audits deliverable integrity, Excel formula
 errors, NaN/Inf/broken-numeric leaks, unresolved placeholders, IFC4 structural

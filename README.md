@@ -1,71 +1,66 @@
-# hermes-opus: Hermes Agent on Claude Opus 5.5
+# APEX-HERMES v7.0 — Deterministic Engineering Agent Harness for PLE
 
-Wraps [hermes-agent](https://github.com/NousResearch/hermes-agent)
-(`v0.22.2`) as a harness running on the Google-sponsored
-`google-cloud/claude-opus-5-5` model.
+**APEX-HERMES v7.0** is an autonomous engineering agent harness built on [`hermes-agent v0.22.2`](https://github.com/NousResearch/hermes-agent) and Harbor (`taskbridge.py`) for the **Google — Agent Harness on Physical-Engineering's Last Exam (PLE)** competition.
 
-## How it works
+- **Target Stage 2 Model:** `google-cloud/gemini-4-neon` (`REASONING_EFFORT: "high"`)
+- **Stage 1 Technical Report:** [`WRITEUP.md`](WRITEUP.md)
 
-For each task, `serve.py`:
+---
 
-1. Creates an isolated Hermes home directory containing `config.yaml` and the `task_env` plugin.
-2. Starts a `taskbridge.Relay` so the `hermes` subprocess can communicate with the task container over local HTTP.
-3. Runs `hermes chat --query-file <instruction> --format stream-json` with a `--run-budget` sized so that Hermes's wrap-up notice (sent at 80% of the budget, telling the model to stop verifying and deliver) arrives `BUDGET_MARGIN_SEC` before the task deadline.
-4. Returns Hermes's final response as `final_message` and logs token usage.
+## Why APEX-HERMES v7.0
 
-The `task_env/` plugin implements a custom Hermes terminal backend that executes
-every shell command inside the task container via the relay. Because Hermes runs
-its file tools (`read_file`, `write_file`, `patch`, `search_files`) through
-the terminal backend, file operations automatically target the task container
-too. When a task provides MCP servers, `serve.py` registers their relay URLs
-under `mcp_servers` in `config.yaml` so Hermes exposes their tools to the model.
+Across PLE's 85 real-world structural, mechanical, electrical, and civil engineering tasks, **70.4% of baseline failures are hard-gate violations (`G = 0`)** caused by computing on superseded drawing revisions, shipping uncached or broken `.xlsx`/`.dxf`/`.zip` deliverables, or stopping at an unoptimized baseline (`O' = 0`).
 
-Built-in Hermes toolsets that require internet access, a browser, a GUI desktop,
-or human interaction (`web`, `browser`, `vision`, `image_gen`, `clarify`,
-etc.) are disabled in `serve.py`.
+**APEX-HERMES v7.0** adds four deterministic, zero-token guardrails around the LLM:
 
-Two Hermes behaviors are adjusted for the evaluation gateway, which Hermes
-otherwise treats as a third-party endpoint:
+1. **Zero-Token Revision Authority Graph (`gate_verifier.py revgraph`)**: Before Turn 1, scans all project files and compiles `/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md` ordered by `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary`, explicitly banning `SUPERSEDED` sibling revisions.
+2. **Decoupled Strategy & Evolutionary `O'` Optimization (`opt_helper.py`)**: Compares Uniform vs. Zoned/Piecewise strategies in `/tmp/memory/DASHBOARD.md` and runs stdlib-only `grid_search` / `evolve_discrete` (logged to `/tmp/memory/EXP_LOG.md`) to minimize cost/weight while preserving `G = 1`.
+3. **Multi-Root Recursive Zero-Token Gatekeeper (`gate_verifier.py`)**: Audits modified deliverables across both the workspace and `/app/output/`—including members inside `submission.zip`—for Excel formula errors (`#REF!`, `#DIV/0!`, `#VALUE!`, `#N/A`), uncached `.xlsx` formulas (`XLSX_UNCACHED_FORMULA`), XML `NaN`/`Inf` (`XLSX_NAN_INF`), template sheet mismatches (`XLSX_TEMPLATE_SHEET_MISMATCH`), `TBD`/`TODO` leaks, `0`-byte files, corrupt `.dxf`/`.pdf`/`.docx`, and duplicate IFC4 `GlobalId`s (`DUP_IFC_GUID`). Triggers up to 2 targeted repair passes.
+4. **Transactional Checkpoint & Adversarial Amnesic Red-Team (`serve.py`)**: Saves a clean snapshot (`/tmp/_apex_checkpoint`) before running a fresh, zero-history PE audit pass that verifies units, code limits, and cost optimality—with automatic rollback on gate regression and non-shrinking `final_message.md` preservation for rubric tasks.
 
-- By default, Hermes strips Claude's prior thinking blocks whenever the base URL
-  is not `api.anthropic.com`, forcing Claude to re-derive its reasoning on every
-  turn. At build time, `install` runs `thinking_patch.py` to teach Hermes to
-  preserve signed thinking blocks when `HERMES_NATIVE_THINKING_BASE_URL` matches
-  `ANTHROPIC_BASE_URL` (the build fails if the patch does not apply cleanly).
-- Hermes's Anthropic adapter blocks auxiliary calls to non-`api.anthropic.com`
-  URLs, which would cause context-compression summarization to fail and drop
-  middle turns. `serve.py` routes compression summaries through the
-  OpenAI-compatible `MODEL_BASE_URL` instead (`auxiliary.compression` in
-  `config.yaml`).
+---
 
-`serve.py` also sets a 1-hour request timeout and a 30-minute stream-idle
-timeout in `config.yaml` and the `HERMES_*_TIMEOUT` environment variables so
-long max-effort reasoning pauses are not cut short. It requests each model's
-highest reasoning effort (`max` for Claude and GLM 5.2, and `high` for other
-models; the model proxy strips `reasoning_effort` for models that do not
-support it).
+## Repository Structure
 
 | File | Purpose |
-|---|---|
-| `submission.yaml` | Clones the pinned `hermes-agent` release (checking its commit), installs it into `/opt/harness/venv` with `uv`, patches it, and runs `serve.py` |
-| `thinking_patch.py` | Install-time patch so Hermes sends Claude's earlier thinking back on the evaluation gateway |
-| `serve.py` | Generates per-task Hermes config, launches `hermes`, and returns its final output |
-| `task_env/` | Hermes terminal backend plugin that routes shell and file operations to the task container |
-| `taskbridge.py` | Serve protocol and local HTTP relay (shared across Python samples) |
+| :--- | :--- |
+| `submission.yaml` | Harbor manifest: installs `hermes-agent v0.22.2` (pinned commit), applies `thinking_patch.py`, configures `google-cloud/gemini-4-neon` |
+| `serve.py` | WebSocket harness entrypoint: pre-indexes workspace + `/app/output/`, runs Hermes + backoff, executes Gatekeeper repair loops & Amnesic Red-Team |
+| `gate_verifier.py` | Stdlib-only deterministic verifier: `revgraph`, recursive `.zip`/`.xlsx`/`.docx`/`.pdf`/`.ifc`/`.dxf`/`.json`/`.csv` checks, template parity & checkpoints |
+| `opt_helper.py` | Stdlib-only `grid_search` and `evolve_discrete` optimizer with append-only `EXP_LOG.md` |
+| `apex.py` | Unified low-cost CLI fusing **Hermes + Agy + Jules (CI) + Claude Code + Codex** (`status`, `check`, `doctor`, `audit`, `agent`, `run`, `submit`) |
+| `taskbridge.py` | Harbor WebSocket serve protocol & local HTTP relay |
+| `task_env/` | Hermes terminal backend plugin routing commands and MCP calls to the task container |
+| `thinking_patch.py` | Install-time patch preserving signed thinking blocks across custom endpoints |
+| `.github/workflows/run_ple.yml` | GitHub Actions workflow for `nvidia_test` (`--no-export`) and `gemini_official` (`artifacts/` export) |
+| `WRITEUP.md` & `figures/` | Stage 1 Kaggle writeup and architecture/diagnostic figures |
 
-Note: `serve.py` needs only `websockets` (via `taskbridge.py`), which `hermes-agent`'s lockfile already installs. It writes `config.yaml` as JSON, which YAML parsers also read, because Hermes does not install PyYAML.
+---
 
-## Customizing
+## Quickstart (Verification & Unified CLI)
 
-To switch models, change `model_api` in `submission.yaml` to any model in
-[`docs/models.md`](../../docs/models.md). `serve.py` routes Claude models
-(`google-cloud/claude-*`, or `anthropic/<model>` in a local run with your own
-`ANTHROPIC_API_KEY`) through Hermes's native Anthropic provider, and all other
-models through its OpenAI-compatible provider using `MODEL_BASE_URL`.
+```bash
+# 1. Verify syntax, unit self-tests, submission.yaml rules, and zero leaked secrets
+python3 apex.py check
 
-In `serve.py`, you can also tune `MAX_TURNS` (maximum tool-calling turns,
-500 by default as in Hermes, so the task's time limit ends a run),
-`BUDGET_MARGIN_SEC` (how early before the task deadline Hermes is told to wrap
-up), `AUX_TIMEOUT_SEC` (the timeout of the compressor's summary call),
-`REQUEST_TIMEOUT_SEC` and `STREAM_IDLE_SEC` (the model calls' timeouts), and
-`DISABLED_TOOLSETS`.
+# 2. Check installed CLIs (hermes, agy, claude, codex, gh, uv, docker) and provider keys
+python3 apex.py doctor
+
+# 3. Audit any local deliverable folder with the zero-token gatekeeper
+python3 apex.py audit /path/to/workspace
+
+# 4. Check 29-task coverage & recent Jules CI runs
+python3 apex.py status
+
+# 5. Dispatch a dev run on GitHub Actions (free-tier NVIDIA NIM or official Gemini)
+python3 apex.py run --mode nvidia_test --tasks roof-deck-design
+python3 apex.py run --mode gemini_official --batch-size 1 --watch
+```
+
+---
+
+## Compliance
+
+- No API keys or credentials are stored in the repository (all CI keys use GitHub Repository Secrets).
+- No dev/test verifier scripts or reference solutions are accessed or included.
+- `submission.yaml` targets `google-cloud/gemini-4-neon` with `APEX_ENABLE_REDTEAM: "1"`.
