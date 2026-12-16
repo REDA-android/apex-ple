@@ -85,6 +85,7 @@ def check_xlsx(path: pathlib.Path) -> list[GateFinding]:
       names = set(zf.namelist())
       if "xl/workbook.xml" not in names:
         return [GateFinding("CRITICAL", str(path), "XLSX_CORRUPT", "Missing xl/workbook.xml")]
+      uncached_count = 0
       for member in sorted(names):
         if member.startswith("xl/worksheets/sheet") or member == "xl/sharedStrings.xml":
           raw = zf.read(member).decode("utf-8", "replace")
@@ -100,6 +101,24 @@ def check_xlsx(path: pathlib.Path) -> list[GateFinding]:
                 "MAJOR", str(path), "PLACEHOLDER_LEAK",
                 f"Placeholder {m.group(0)!r} in {member}",
             ))
+          if member.startswith("xl/worksheets/sheet"):
+            for c_match in re.finditer(r"<c\b[^>]*>(.*?)</c>", raw, re.DOTALL):
+              cell_xml = c_match.group(1)
+              if "<f" in cell_xml and "<v>" not in cell_xml and "<v " not in cell_xml:
+                uncached_count += 1
+            for v_match in re.finditer(r"<v[^>]*>([^<]+)</v>", raw):
+              val = v_match.group(1).strip()
+              if val.lower() in ("nan", "inf", "-inf", "infinity"):
+                findings.append(GateFinding(
+                    "CRITICAL", str(path), "XLSX_NAN_INF",
+                    f"Non-finite cached value {val!r} in {member}",
+                ))
+                break
+      if uncached_count > 0:
+        findings.append(GateFinding(
+            "CRITICAL", str(path), "XLSX_UNCACHED_FORMULA",
+            f"{uncached_count} formula cell(s) lack cached <v> values (run `libreoffice --headless --convert-to xlsx` or write cached values so data_only=True readers do not get None)",
+        ))
   except (zipfile.BadZipFile, OSError) as exc:
     findings.append(GateFinding("CRITICAL", str(path), "XLSX_CORRUPT", str(exc)))
   return findings
@@ -347,6 +366,9 @@ def audit_workspace(
     elif ext in (".md", ".txt", ".yaml", ".yml"):
       findings.extend(check_text(p))
 
+  check_template_parity_findings = check_template_parity(root, audited)
+  findings.extend(check_template_parity_findings)
+
   if require_deliverables and not audited:
     findings.append(
         GateFinding(
@@ -364,6 +386,54 @@ def audit_workspace(
       "audited": audited[:100],
       "findings": [asdict(f) for f in findings[:50]],
   }
+
+
+def _xlsx_sheet_names(path: pathlib.Path) -> set[str]:
+  import xml.etree.ElementTree as ET
+  try:
+    with zipfile.ZipFile(path, "r") as zf:
+      if "xl/workbook.xml" not in zf.namelist():
+        return set()
+      root = ET.fromstring(zf.read("xl/workbook.xml"))
+      return {el.attrib.get("name", "") for el in root.iter() if el.tag.endswith("sheet") and el.attrib.get("name")}
+  except Exception:
+    return set()
+
+
+def check_template_parity(root: pathlib.Path, audited: list[str]) -> list[GateFinding]:
+  findings: list[GateFinding] = []
+  tpl_sheets: dict[str, set[str]] = {}
+  skip_dirs = {".git", "__pycache__", ".venv", "node_modules"}
+  for p in root.rglob("*.xlsx"):
+    if any(part in skip_dirs for part in p.parts):
+      continue
+    rel = str(p.relative_to(root))
+    if "template" in rel.lower():
+      stem = re.sub(r"[_\-\s]*template[_\-\s]*", "", p.stem, flags=re.I).lower()
+      sheets = _xlsx_sheet_names(p)
+      if stem and sheets:
+        tpl_sheets[stem] = sheets
+  if not tpl_sheets:
+    return findings
+  for rel in audited:
+    if not rel.lower().endswith(".xlsx") or "template" in rel.lower():
+      continue
+    p = root / rel
+    if not p.is_file():
+      continue
+    stem = re.sub(r"[_\-\s]*template[_\-\s]*", "", p.stem, flags=re.I).lower()
+    expected = tpl_sheets.get(stem)
+    if expected:
+      actual = _xlsx_sheet_names(p)
+      missing = sorted(expected - actual)
+      if missing:
+        findings.append(GateFinding(
+            "MAJOR",
+            rel,
+            "XLSX_TEMPLATE_SHEET_MISMATCH",
+            f"Deliverable missing template sheet(s): {missing}",
+        ))
+  return findings
 
 
 def ple_eq1_score(p_frac: float, hard_gates_ok: bool, o_prime: float) -> float:

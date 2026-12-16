@@ -242,12 +242,12 @@ CKPT_DIR = "/tmp/_apex_checkpoint"
 
 APEX_PROTOCOL = """
 ---
-[APEX-HERMES v6.1 ENGINEERING PROTOCOL]
+[APEX-HERMES v7.0 ENGINEERING PROTOCOL]
 1. **Single Source of Truth (`/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md`)**: Read `/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md` FIRST. Strictly enforce `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary` (break ties by latest date). NEVER use values from `SUPERSEDED` revisions.
-2. **Decoupled Strategy Exploration (`/tmp/memory/DASHBOARD.md`)**: Before writing final deliverables, record 2-3 distinct engineering strategies (Safe Uniform vs. Zoned/Piecewise vs. Alternative Material/Route), unit basis (`kW` vs `kVA`, `psi` vs `kPa`, `ft` vs `m`), and deliverable paths in `/tmp/memory/DASHBOARD.md`.
+2. **Decoupled Strategy Exploration (`/tmp/memory/DASHBOARD.md`)**: Before writing final deliverables, record 2-3 distinct engineering strategies (Safe Uniform vs. Zoned/Piecewise vs. Alternative Material/Route), unit basis (`kW` vs `kVA`, `psi` vs `kPa`, `ft` vs `m`), and exact deliverable paths (`/filesystem/...` or `/app/output/...`) in `/tmp/memory/DASHBOARD.md`.
 3. **Executable Physics & Visual Verification**: Execute ALL calculations in Python (never mental arithmetic). For PDF plans/drawings/details, render pages with `pdftoppm -png -r 180 <file.pdf> /tmp/page` and inspect them programmatically/visually—never rely solely on `pdftotext`.
-4. **Hard Gates First (G=1), Then Evolutionary/Grid O' Optimization (`/tmp/_apex_opt_helper.py`)**: Achieve a 100% compliant baseline early, then import `/tmp/_apex_opt_helper.py` (`grid_search` / `evolve_discrete`, logging to `/tmp/memory/EXP_LOG.md`) or `scipy` to minimize cost/weight across zoned schedules/catalogs while preserving G=1. For CAD/BIM/MEP routing, verify clearances, clash-free geometry, and unique IFC GlobalIds programmatically.
-5. **Pre-Finish Verification (`/tmp/_apex_spvt.py`)**: Write `/tmp/_apex_spvt.py` to verify every required deliverable path (including inside `submission.zip` if zipped), sheet/column names, zero `#REF!`/`#DIV/0!`/`NaN`/`TBD`, and physical bounds. It runs automatically alongside the zero-token deliverable gate.
+4. **Hard Gates First (G=1, 70% of PLE failures), Then Evolutionary/Grid O' Optimization (`/tmp/_apex_opt_helper.py`)**: Achieve 100% hard-gate compliance (`G=1`) and exact template sheet/header/layer parity FIRST, then import `/tmp/_apex_opt_helper.py` (`grid_search` / `evolve_discrete`, logging to `/tmp/memory/EXP_LOG.md`) or `scipy` to minimize cost/weight across zoned schedules/catalogs. For CAD/BIM/MEP routing, verify clearances, clash-free geometry, and unique IFC GlobalIds programmatically.
+5. **Cached Excel Values & Pre-Finish Verification (`/tmp/_apex_spvt.py`)**: Whenever you generate `.xlsx` files with formulas, recalculate & cache `<v>` values via `libreoffice --headless --convert-to xlsx --outdir <dir> <file.xlsx>` (or write evaluated values) so `data_only=True` graders never read `None`. Write `/tmp/_apex_spvt.py` to verify every required deliverable path (including inside `submission.zip` and `/app/output/`), template header parity, zero `#REF!`/`#DIV/0!`/`NaN`/`TBD`, and physical bounds.
 """
 
 
@@ -272,8 +272,17 @@ async def _preindex_and_init_gate(session: taskbridge.Session) -> tuple[str | No
       await session.write_file(
           "/tmp/_apex_gate.py", GATE_SCRIPT_PATH.read_text(encoding="utf-8")
       )
+      snap_py = (
+          "import json, os, sys; sys.path.insert(0, '/tmp'); import _apex_gate as g; "
+          f"wd = {session.workdir!r}; "
+          "out = {'workdir': g.snapshot_mtimes(wd), 'extra': {}}; "
+          "ao = '/app/output'; "
+          "if os.path.isdir(ao) and os.path.realpath(ao) != os.path.realpath(wd): "
+          "out['extra'][ao] = g.snapshot_mtimes(ao); "
+          "print(json.dumps(out))"
+      )
       res = await session.exec(
-          f"python3 /tmp/_apex_gate.py snapshot {shlex.quote(session.workdir)}",
+          f"python3 -c {shlex.quote(snap_py)}",
           timeout_sec=30,
       )
       if res.get("exit_code") == 0 and res.get("output", "").strip().startswith("{"):
@@ -303,10 +312,22 @@ async def _run_gate_and_spvt(
   try:
     await session.write_file("/tmp/_apex_baseline.json", baseline_json)
     gate_py = (
-        "import json, sys; sys.path.insert(0, '/tmp'); "
+        "import json, os, sys; sys.path.insert(0, '/tmp'); "
         "import _apex_gate as g; "
-        "base = json.load(open('/tmp/_apex_baseline.json')); "
-        f"print(json.dumps(g.audit_workspace({session.workdir!r}, base, require_deliverables={require_deliverables!r})))"
+        "raw = json.load(open('/tmp/_apex_baseline.json')); "
+        "wd_base = raw['workdir'] if isinstance(raw, dict) and 'workdir' in raw else raw; "
+        "extra_map = raw.get('extra', {}) if isinstance(raw, dict) else {}; "
+        f"res = g.audit_workspace({session.workdir!r}, wd_base, require_deliverables=False); "
+        "extra_audited = []; "
+        "for eroot, ebase in extra_map.items():\n"
+        "  if os.path.isdir(eroot):\n"
+        "    er = g.audit_workspace(eroot, ebase, require_deliverables=False)\n"
+        "    for f in er.get('findings', []): res['findings'].append(f)\n"
+        "    extra_audited.extend([f'{eroot}/{a}' for a in er.get('audited', [])])\n"
+        "res['audited_all'] = list(res.get('audited', [])) + extra_audited; "
+        f"if {require_deliverables!r} and not res['audited_all']:\n"
+        "  res['findings'].append({'severity': 'CRITICAL', 'file': str(" + repr(session.workdir) + "), 'code': 'NO_DELIVERABLES_WRITTEN', 'detail': 'No new or modified deliverable files were written in workspace or /app/output.'}); "
+        "print(json.dumps(res))"
     )
     cmd = f"python3 -c {shlex.quote(gate_py)}"
     res = await session.exec(cmd, timeout_sec=90)
@@ -314,7 +335,7 @@ async def _run_gate_and_spvt(
     audited: list[str] = []
     if res.get("exit_code") == 0 and res.get("output", "").strip().startswith("{"):
       gate_res = json.loads(res["output"].strip())
-      audited = list(gate_res.get("audited", []))
+      audited = list(gate_res.get("audited_all", gate_res.get("audited", [])))
       findings.extend([
           f for f in gate_res.get("findings", [])
           if f.get("severity") in ("CRITICAL", "MAJOR")
@@ -605,7 +626,13 @@ async def solve(session: taskbridge.Session) -> str:
     rt_ok, rt_audited = await _gate_and_repair("redteam")
     if rt_ok and rt_audited:
       if rt_ans and not _is_transient_rate_error(rt_ans):
-        last_answer = rt_ans
+        if not last_answer or len(rt_ans.strip()) >= len(last_answer.strip()):
+          last_answer = rt_ans
+        else:
+          last_answer = (
+              f"{last_answer.rstrip()}\n\n---\n"
+              f"### Independent Red-Team PE Audit\n{rt_ans.strip()}"
+          )
       saved = await _save_checkpoint(session, rt_audited)
       await session.log(f"APEX_REDTEAM_COMMITTED files={saved}")
     elif has_clean_ckpt:
