@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+  "created": "2026-12-16T16:07:34Z",
+  "harness": {
+    "name": "apex-hermes",
+    "model_api": "gemini/gemini-4-hydrogen",
+    "tree": "99b9c74200163625d2dfa6d18d2cc2a09000d2c40ce57fb08bbfaaff4e19755e",
+    "files": {
+      ".devcontainer/devcontainer.json": "100644 a88e065e5692f8f89f51b0e181f670e132b38894",
+      ".github/workflows/run_ple.yml": "100644 475b62b2a318886945cf6b3a04ced0d4c705c5ca",
+      ".gitignore": "100644 c18dd8d83ceed1806b50b0aaa46beb7e335fff13",
+      "LICENSE": "100644 261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+      "README.md": "100644 f80b173f7d690151a2ad0af5d7d589d8401fd44e",
+      "WRITEUP.md": "100644 e9da7ed9877e034f5a9a952dfe78288bf6e53c03",
+      "apex.py": "100755 4069eebe31e188615d4e973497357ede91bbef30",
+      "figures/figure1_architecture.png": "100644 6d53c7caefffc71b722521e5b3eb02f74e7a0b27",
+      "figures/figure2_pareto.png": "100644 8feb6c3e4ddb655dd321683aabf4c5ef5e1a437f",
+      "figures/figure3_breakdown.png": "100644 0f17fa7d2d23a017ebaf571e22922c693e0cb82b",
+      "figures/summary.json": "100644 2e698cbe6e43bb8a47d077685105b231914cee10",
+      "gate_verifier.py": "100644 950a94d3dda39565784ad54d339c7fc95a479636",
+      "opt_helper.py": "100644 d1a6e91538c3acdc5b19914b464428ea49bc19de",
+      "run_ple_codespace.sh": "100644 4cdad07e44ee62f8430efe6be85ed9a45f98a773",
+      "serve.py": "100644 3b2b2340639dec6aee1844a086fd528bfbba3c25",
+      "submission.yaml": "100644 a12ad90d0bd84d3c0864179d776f435aca7689ab",
+      "task_env/__init__.py": "100644 d5baef18ee181304641cec7c638976e752d72520",
+      "task_env/plugin.yaml": "100644 8c04ee1f503a556332508c006b98f7e8bb8594ec",
+      "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
+      "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
+    },
+    "commit": "7103a62294d185ea8807c058bed5646c5b7373bc",
+    "dirty": true
+  },
+  "tasks": {
+    "roof-deck-design": {
+      "run": "apex-hermes-20261216-155236",
+      "trial": "roof-deck-design__f4pWjc2",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "99b9c74200163625d2dfa6d18d2cc2a09000d2c40ce57fb08bbfaaff4e19755e",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {},
+      "final_message": "471bc43ead97ede75d835ee1558f96db0e2a76a0",
+      "deleted": [],
+      "skipped": []
+    }
+  }
+}
