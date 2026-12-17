@@ -17,9 +17,9 @@ on:
         default: "openai-compatible/moonshotai/kimi-k3.1-pro"
         type: string
       gemini_model:
-        description: "Gemini model ID for gemini_official (default: gemini/gemini-3.8-flash)"
+        description: "Gemini/Gemma model ID for gemini_official (default: gemini/gemma-4-26b-a4b-it)"
         required: false
-        default: "gemini/gemini-3.8-flash"
+        default: "gemini/gemma-4-26b-a4b-it"
         type: string
       tasks:
         description: "Comma-separated task IDs (e.g. engineers-estimate-check,roof-deck-design)"
