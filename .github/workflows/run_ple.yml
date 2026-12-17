@@ -14,7 +14,7 @@ on:
       nvidia_model:
         description: "NVIDIA NIM model ID (for nvidia_test)"
         required: false
-        default: "openai-compatible/moonshotai/kimi-k3.1-pro"
+        default: "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b"
         type: string
       gemini_model:
         description: "Gemini/Gemma model ID for gemini_official (default: gemini/gemma-4-26b-a4b-it)"
@@ -106,20 +106,16 @@ jobs:
 
           if [ "$PROVIDER_MODE" = "nvidia_test" ]; then
             test -n "$NVIDIA_KEY" || { echo "Missing GitHub Secret: NVIDIA_API_KEY"; exit 1; }
-            rm -rf /tmp/apex-entry
-            cp -r "${{ github.workspace }}" /tmp/apex-entry
-            rm -rf /tmp/apex-entry/.git
-            sed -i "s|google-cloud/gemini-4-neon|${NVIDIA_MODEL}\nmodel_base_url: https://integrate.api.nvidia.com/v1|g" /tmp/apex-entry/submission.yaml
-            sed -i "s|APEX_ENABLE_REDTEAM: \"1\"|APEX_ENABLE_REDTEAM: \"${ENABLE_REDTEAM}\"|g" /tmp/apex-entry/submission.yaml
+            sed -i "s|google-cloud/gemini-4-neon|${NVIDIA_MODEL}\nmodel_base_url: https://integrate.api.nvidia.com/v1|g" "${{ github.workspace }}/submission.yaml"
+            sed -i "s|APEX_ENABLE_REDTEAM: \"1\"|APEX_ENABLE_REDTEAM: \"${ENABLE_REDTEAM}\"|g" "${{ github.workspace }}/submission.yaml"
             umask 077
             printf "HF_TOKEN=%s\nMODEL_API_KEY=%s\n" "$HF_TOKEN" "$NVIDIA_KEY" > local.env
-            kit_check_retry /tmp/apex-entry
-            uv run python eval/run.py /tmp/apex-entry \
+            kit_check_retry "${{ github.workspace }}"
+            uv run python eval/run.py "${{ github.workspace }}" \
               --env-file local.env \
               --model-base-url https://integrate.api.nvidia.com/v1 \
               --trials 1 \
               --attempts "${ATTEMPTS}" \
-              --no-export \
               --tasks "${TASK_LIST}"
           else
             test -n "$GEMINI_KEY" || { echo "Missing GitHub Secret: GEMINI_API_KEY"; exit 1; }
@@ -149,8 +145,8 @@ jobs:
             /tmp/ple-runner/runs/*/attempt*/jobs/dev/*/agent/*.txt
           if-no-files-found: ignore
 
-      - name: Restore model_api & commit artifacts (gemini_official only)
-        if: always() && inputs.provider_mode == 'gemini_official'
+      - name: Restore model_api & commit verified artifacts
+        if: always()
         run: |
           cd "${{ github.workspace }}"
           git checkout -- submission.yaml
