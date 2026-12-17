@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+  "created": "2026-12-17T05:59:01Z",
+  "harness": {
+    "name": "apex-hermes",
+    "model_api": "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "tree": "56891cce8c4b6449450b6c69466e033795746aea0d37682a99ed5bf583f5bfa0",
+    "files": {
+      ".devcontainer/devcontainer.json": "100644 a88e065e5692f8f89f51b0e181f670e132b38894",
+      ".github/workflows/run_ple.yml": "100644 e7ea37bde8d0eb6efba47263f916d1a65ae6b89b",
+      ".gitignore": "100644 c18dd8d83ceed1806b50b0aaa46beb7e335fff13",
+      "LICENSE": "100644 261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+      "README.md": "100644 75d3a7fc8b89f467d3f6604fe1e2c1b8ca764a0d",
+      "WRITEUP.md": "100644 e9da7ed9877e034f5a9a952dfe78288bf6e53c03",
+      "apex.py": "100755 8dd3d2c02eb334ff3d184ae2402035d4c6065a2f",
+      "figures/figure1_architecture.png": "100644 6d53c7caefffc71b722521e5b3eb02f74e7a0b27",
+      "figures/figure2_pareto.png": "100644 8feb6c3e4ddb655dd321683aabf4c5ef5e1a437f",
+      "figures/figure3_breakdown.png": "100644 0f17fa7d2d23a017ebaf571e22922c693e0cb82b",
+      "figures/summary.json": "100644 2e698cbe6e43bb8a47d077685105b231914cee10",
+      "gate_verifier.py": "100644 38e3e6ba4e6ffa8c3318188147f9faffd92ebd71",
+      "opt_helper.py": "100644 95a5ccb2367b408777f739f97ecf045fa1d462a0",
+      "run_ple_codespace.sh": "100644 4cdad07e44ee62f8430efe6be85ed9a45f98a773",
+      "serve.py": "100644 800503460b69a79a339ae40efad6477e578d1db3",
+      "submission.yaml": "100644 b2cb188b6b8569db6fcbac96e1425b19ac802b87",
+      "task_env/__init__.py": "100644 d5baef18ee181304641cec7c638976e752d72520",
+      "task_env/plugin.yaml": "100644 8c04ee1f503a556332508c006b98f7e8bb8594ec",
+      "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
+      "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
+    },
+    "commit": "b344457a46eac015773988d9cab44fe7c685949c",
+    "dirty": true
+  },
+  "tasks": {
+    "roof-deck-design": {
+      "run": "apex-hermes-20261217-031922",
+      "trial": "roof-deck-design__DmKL8op",
+      "ended": "ok",
+      "reward": 0.092857,
+      "tree": "56891cce8c4b6449450b6c69466e033795746aea0d37682a99ed5bf583f5bfa0",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__structural_task7_roof_deck_design__blind/output/submission.zip": "82e06ad6f0ee941d25a0fba015be934c8e7d3252"
+      },
+      "final_message": "d9c981ca79290c3569f39b5f7d871715cf71fb3c",
+      "deleted": [],
+      "skipped": []
+    },
+    "wind-diaphragm-shear": {
+      "run": "apex-hermes-20261217-031922",
+      "trial": "wind-diaphragm-shear__W7qWQSN",
+      "ended": "ok",
+      "reward": 0.144444,
+      "tree": "56891cce8c4b6449450b6c69466e033795746aea0d37682a99ed5bf583f5bfa0",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__structural_task5_wind_diaphragm_shear__blind/output/submission.zip": "0db5275adc324e3931ae3e6e608965a9717d3ccf"
+      },
+      "final_message": "013e12d1834769ccec6085939c9456498929b656",
+      "deleted": [],
+      "skipped": []
+    }
+  }
+}
