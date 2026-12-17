@@ -155,10 +155,12 @@ jobs:
           cd "${{ github.workspace }}"
           git checkout -- submission.yaml
           if [ -d artifacts ] && [ -n "$(ls -A artifacts 2>/dev/null)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add artifacts submission.yaml
-            git diff --staged --quiet || (git commit -m "Update verified PLE dev-set artifacts (v7.0)" && git push)
+            if (cd /tmp/ple-runner && uv run python -m kit artifacts "${{ github.workspace }}"); then
+              git config user.name "github-actions[bot]"
+              git config user.email "github-actions[bot]@users.noreply.github.com"
+              git add artifacts submission.yaml
+              git diff --staged --quiet || (git commit -m "Update verified PLE dev-set artifacts (v7.0)" && git push)
+            else
+              echo "Skipping artifacts commit: kit artifacts reported unusable/empty artifacts."
+            fi
           fi
-          cd /tmp/ple-runner
-          uv run python -m kit artifacts "${{ github.workspace }}" || true

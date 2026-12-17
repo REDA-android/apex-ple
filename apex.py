@@ -93,6 +93,21 @@ CLI_ENGINES: dict[str, dict[str, Any]] = {
         "role": "Codex CLI (OpenAI)",
         "build_cmd": lambda prompt: ["codex", "exec", prompt],
     },
+    "gemini": {
+        "bin": "gemini",
+        "role": "Gemini CLI (google-gemini/gemini-cli)",
+        "build_cmd": lambda prompt: ["gemini", "-p", prompt],
+    },
+    "qwen": {
+        "bin": "qwen",
+        "role": "Qwen Code CLI (QwenLM/qwen-code)",
+        "build_cmd": lambda prompt: ["qwen", "-p", prompt],
+    },
+    "goose": {
+        "bin": "goose",
+        "role": "Goose MCP Agent (aaif-goose/goose)",
+        "build_cmd": lambda prompt: ["goose", "run", "-t", prompt],
+    },
 }
 
 FREE_PROVIDERS: list[tuple[str, str, str]] = [
@@ -271,9 +286,9 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
     path = shutil.which(spec["bin"])
     state = path if path else "not installed"
     print(f"  - {name:8s}: {state:30s} ({spec['role']})")
-  for tool in ("gh", "uv", "docker", "libreoffice", "pdftoppm"):
+  for tool in ("gh", "uv", "docker", "rg", "rga", "duckdb", "qsv", "pdftotext", "pdftoppm", "libreoffice"):
     path = shutil.which(tool)
-    print(f"  - {tool:8s}: {path if path else 'not installed'}")
+    print(f"  - {tool:11s}: {path if path else 'not installed'}")
 
   print("\n[2] Low-Cost / Free-Tier Provider Keys (values never printed):")
   for env_var, label, note in FREE_PROVIDERS:
@@ -303,7 +318,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
 
 def cmd_agent(args: argparse.Namespace) -> int:
-  order = [args.engine] if args.engine != "auto" else ["hermes", "agy", "claude", "codex"]
+  order = [args.engine] if args.engine != "auto" else ["hermes", "agy", "gemini", "claude", "codex", "qwen", "goose"]
   for eng in order:
     spec = CLI_ENGINES[eng]
     if shutil.which(spec["bin"]):
@@ -399,7 +414,7 @@ def main() -> int:
 
   p_ag = sub.add_parser("agent", help="Route a prompt to Hermes, Agy, Claude Code, or Codex CLI")
   p_ag.add_argument("prompt", help="Task or question to send to the agent CLI")
-  p_ag.add_argument("--engine", choices=["auto", "hermes", "agy", "claude", "codex"], default="auto")
+  p_ag.add_argument("--engine", choices=["auto", "hermes", "agy", "claude", "codex", "gemini", "qwen", "goose"], default="auto")
   p_ag.add_argument("--dry-run", action="store_true", help="Print resolved command without executing")
   p_ag.set_defaults(func=cmd_agent)
 
