@@ -614,6 +614,62 @@ def restore_checkpoint(workdir: str | pathlib.Path, ckpt_dir: str | pathlib.Path
   return restored
 
 
+def deep_scan(workdir: str | pathlib.Path, out_md: str | pathlib.Path) -> str:
+  """Zero-token deep structural scanner for .xlsx sheets, .dxf layers, and .ifc entities."""
+  root = pathlib.Path(workdir)
+  skip_dirs = {".git", "__pycache__", ".venv", "node_modules"}
+  xlsx_info: list[str] = []
+  dxf_info: list[str] = []
+  ifc_info: list[str] = []
+
+  for p in sorted(root.rglob("*")):
+    if not p.is_file() or any(part in skip_dirs for part in p.parts):
+      continue
+    rel = str(p.relative_to(root))
+    ext = p.suffix.lower()
+    if ext == ".xlsx" and len(xlsx_info) < 40:
+      sheets = sorted(_xlsx_sheet_names(p))
+      if sheets:
+        xlsx_info.append(f"- `{rel}` -> sheets: `{sheets}`")
+    elif ext == ".dxf" and len(dxf_info) < 25 and p.stat().st_size <= 25 * 1024 * 1024:
+      try:
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        layers = sorted(set(re.findall(r"(?m)^LAYER\r?\n(?:.*\r?\n){1,8}?^\s*2\r?\n([^\r\n]+)", txt)))[:20]
+        dxf_info.append(f"- `{rel}` -> layers ({len(layers)}): `{layers}`")
+      except Exception:
+        pass
+    elif ext == ".ifc" and len(ifc_info) < 15 and p.stat().st_size <= 50 * 1024 * 1024:
+      try:
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        counts: dict[str, int] = {}
+        for m in re.finditer(r"=\s*(IFC(?:WALL|BEAM|COLUMN|SLAB|SPACE|BUILDINGSTOREY|PIPESEGMENT|DUCTSEGMENT|ROOF|FOOTING)[A-Z0-9_]*)\s*\(", txt):
+          k = m.group(1)
+          counts[k] = counts.get(k, 0) + 1
+        top = sorted(counts.items(), key=lambda kv: -kv[1])[:10]
+        ifc_info.append(f"- `{rel}` -> key entities: `{dict(top)}`")
+      except Exception:
+        pass
+
+  lines = [
+      "# WORKSPACE DEEP MAP (Zero-Token Pre-Scan)",
+      f"- Root: `{root}` | XLSX: `{len(xlsx_info)}` | DXF: `{len(dxf_info)}` | IFC: `{len(ifc_info)}`",
+      "",
+      "## Spreadsheets (.xlsx sheets)",
+      *(xlsx_info or ["- *(none)*"]),
+      "",
+      "## CAD Drawings (.dxf layers)",
+      *(dxf_info or ["- *(none)*"]),
+      "",
+      "## BIM Models (.ifc key entities)",
+      *(ifc_info or ["- *(none)*"]),
+      "",
+  ]
+  out_path = pathlib.Path(out_md)
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  out_path.write_text("\n".join(lines), encoding="utf-8")
+  return f"DEEP_SCAN: XLSX={len(xlsx_info)} DXF={len(dxf_info)} IFC={len(ifc_info)} | MAP={out_path}"
+
+
 if __name__ == "__main__":
   import sys
   mode = sys.argv[1] if len(sys.argv) > 1 else "audit"
@@ -623,6 +679,9 @@ if __name__ == "__main__":
   elif mode == "revgraph":
     out_md = sys.argv[3] if len(sys.argv) > 3 else "/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md"
     print(build_revision_graph(target, out_md))
+  elif mode == "deepscan":
+    out_md = sys.argv[3] if len(sys.argv) > 3 else "/tmp/memory/WORKSPACE_MAP.md"
+    print(deep_scan(target, out_md))
   elif mode == "save_ckpt":
     ckpt = sys.argv[3] if len(sys.argv) > 3 else "/tmp/_apex_checkpoint"
     rels = json.loads(sys.argv[4]) if len(sys.argv) > 4 else []

@@ -223,12 +223,28 @@ def _run_unit_self_tests() -> tuple[bool, str]:
     if not opt["best"] or opt["best"]["params"]["x"] != 2:
       return False, f"opt_helper failed grid_search: {opt}"
 
-  return True, "revgraph + gate_verifier (4 checks) + opt_helper"
+    ds = gv.deep_scan(root, root / "map.md")
+    if "XLSX=2" not in ds or "Zones" not in (root / "map.md").read_text(encoding="utf-8"):
+      return False, f"deep_scan failed: {ds}"
+
+    import eng_toolbox as et
+    cov = et.check_rect_coverage((0, 0, 10, 10), [(0, 0, 5, 10), (5, 0, 10, 10)])
+    if not cov["ok"]:
+      return False, f"eng_toolbox check_rect_coverage failed: {cov}"
+    cl = et.check_3d_clearance([("pipe", 0, 0, 0, 1, 1, 1)], [("beam", 2, 0, 0, 3, 1, 1)], min_clearance=0.5)
+    if not cl["ok"]:
+      return False, f"eng_toolbox check_3d_clearance failed: {cl}"
+    vd = et.voltage_drop_3ph(100, 100, 0.2, 0.1, 0.9, 480)
+    dp = et.darcy_weisbach_dp(0.01, 0.1, 50)
+    if vd["vd_percent"] <= 0 or dp["dp_pa"] <= 0:
+      return False, "eng_toolbox physics check failed"
+
+  return True, "revgraph + deep_scan + gate_verifier + opt_helper + eng_toolbox"
 
 
 def cmd_check(_args: argparse.Namespace) -> int:
   ok = True
-  for py in ("serve.py", "gate_verifier.py", "opt_helper.py", "apex.py"):
+  for py in ("serve.py", "gate_verifier.py", "opt_helper.py", "eng_toolbox.py", "apex.py"):
     p = REPO_DIR / py
     if p.is_file():
       r = _run([sys.executable, "-m", "py_compile", str(p)])

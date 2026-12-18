@@ -236,19 +236,20 @@ def hermes_config(
 
 GATE_SCRIPT_PATH = HERE / "gate_verifier.py"
 OPT_HELPER_PATH = HERE / "opt_helper.py"
+TOOLBOX_PATH = HERE / "eng_toolbox.py"
 MAX_REPAIR_ROUNDS = int(os.environ.get("APEX_MAX_REPAIR_ROUNDS", "2"))
 ENABLE_REDTEAM = os.environ.get("APEX_ENABLE_REDTEAM", "1").lower() in ("1", "true", "yes")
 CKPT_DIR = "/tmp/_apex_checkpoint"
 
 APEX_PROTOCOL = """
 ---
-[APEX-HERMES v7.0 ENGINEERING PROTOCOL]
-1. **Single Source of Truth (`/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md`)**: Read `/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md` FIRST. Strictly enforce `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary` (break ties by latest date). NEVER use values from `SUPERSEDED` revisions.
+[APEX-HERMES v8.0 ENGINEERING PROTOCOL]
+1. **Single Source of Truth & Deep Workspace Map (`/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md`, `/tmp/memory/WORKSPACE_MAP.md`)**: Read BOTH pre-indexed files FIRST. Strictly enforce `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary` (break ties by latest date). NEVER use values from `SUPERSEDED` revisions.
 2. **Decoupled Strategy Exploration (`/tmp/memory/DASHBOARD.md`)**: Before writing final deliverables, record 2-3 distinct engineering strategies (Safe Uniform vs. Zoned/Piecewise vs. Alternative Material/Route), unit basis (`kW` vs `kVA`, `psi` vs `kPa`, `ft` vs `m`), and exact deliverable paths (`/filesystem/...` or `/app/output/...`) in `/tmp/memory/DASHBOARD.md`.
-3. **Executable Physics & Offline Solvers (`/opt/harness/venv/bin/python`)**: Execute ALL calculations in Python (never mental arithmetic). `/opt/harness/venv/bin/python` pre-installs `ortools` (CP-SAT/LP), `pint` (unit safety), `shapely` & `trimesh` (2D/3D geometry & clashes), `ezdxf` (CAD), `duckdb` (SQL on CSV/JSON/XLSX), `pymupdf` (`fitz` PDF/table parsing), `CoolProp` (HVAC/steam/psychrometrics), `fluids` (hydraulics/head loss), and `pandapower` (3-phase power flow/IEC 60909). For PDF plans/drawings/details, use `fitz` or `pdftoppm -png -r 180 <file.pdf> /tmp/page`—never rely solely on `pdftotext`.
-4. **Hard Gates First (G=1, 70% of PLE failures), Then Evolutionary/Grid O' Optimization (`/tmp/_apex_opt_helper.py`)**: Achieve 100% hard-gate compliance (`G=1`) and exact template sheet/header/layer parity FIRST, then import `/tmp/_apex_opt_helper.py` (`grid_search` / `evolve_discrete`, logging to `/tmp/memory/EXP_LOG.md`), `ortools`, or `scipy` to minimize cost/weight across zoned schedules/catalogs. For CAD/BIM/MEP routing, verify clearances, clash-free geometry, and unique IFC GlobalIds programmatically.
-5. **Cached Excel Values & Pre-Finish Verification (`/tmp/_apex_spvt.py`)**: Whenever you generate `.xlsx` files with formulas, recalculate & cache `<v>` values via `libreoffice --headless --convert-to xlsx --outdir <dir> <file.xlsx>` (or write evaluated values) so `data_only=True` graders never read `None`. Write `/tmp/_apex_spvt.py` to verify every required deliverable path (including inside `submission.zip` and `/app/output/`), template header parity, zero `#REF!`/`#DIV/0!`/`NaN`/`TBD`, and physical bounds.
-6. **Pareto Token & Turn Efficiency**: Batch workspace discovery (all `.xlsx` sheets, `.pdf` titles/dates via `fitz`, `.dxf` layers via `ezdxf`, CSV/JSON stats via `duckdb`, or `rg`) into ONE consolidated Python script instead of dozens of tiny `ls`/`cat` calls, and keep `stdout` concise (never dump huge JSON/XML blobs) to minimize token cost per task.
+3. **Executable Physics & Offline Solvers (`/opt/harness/venv/bin/python` + `/tmp/_apex_toolbox.py`)**: Execute ALL calculations in Python (never mental arithmetic). Import `/tmp/_apex_toolbox.py` (`check_rect_coverage`, `check_3d_clearance`, `voltage_drop_3ph`, `darcy_weisbach_dp`, `audit_ifc_inventory`) and `/opt/harness/venv/bin/python` (`ortools`, `pint`, `shapely`, `trimesh`, `ezdxf`, `duckdb`, `pymupdf`/`fitz`, `CoolProp`, `fluids`, `pandapower`; AISC steel table at `/opt/harness/data/aisc-shapes.csv` if present). For PDF plans/drawings, use `fitz` or `pdftoppm -png -r 180 <file.pdf> /tmp/page`.
+4. **Hard Gates First (G=1, 70% of PLE failures), Then Evolutionary/Grid O' Optimization (`/tmp/_apex_opt_helper.py`)**: Achieve 100% hard-gate compliance (`G=1`) and exact template sheet/header/layer parity FIRST, then import `/tmp/_apex_opt_helper.py` (`grid_search` / `evolve_discrete`, logging to `/tmp/memory/EXP_LOG.md`), `ortools`, or `scipy` to minimize cost/weight across zoned schedules/catalogs. Verify 2D coverage, 3D MEP clearances, and unique IFC GlobalIds programmatically.
+5. **Cached Excel Values & Pre-Finish Verification (`/tmp/_apex_spvt.py`)**: Recalculate `.xlsx` formulas via `libreoffice --headless --convert-to xlsx --outdir <dir> <file.xlsx>` so `data_only=True` graders never read `None`. Write `/tmp/_apex_spvt.py` to verify every required deliverable path (including inside `submission.zip` and `/app/output/`), template header parity, zero `#REF!`/`#DIV/0!`/`NaN`/`TBD`, and physical bounds.
+6. **Pareto Token & Turn Efficiency**: Use `/tmp/memory/WORKSPACE_MAP.md` instead of repetitive `ls`/`cat` loops, batch remaining file reads into ONE consolidated Python script, and keep `stdout` concise to minimize Stage 2 token cost.
 """
 
 
@@ -268,6 +269,10 @@ async def _preindex_and_init_gate(session: taskbridge.Session) -> tuple[str | No
     if OPT_HELPER_PATH.is_file():
       await session.write_file(
           "/tmp/_apex_opt_helper.py", OPT_HELPER_PATH.read_text(encoding="utf-8")
+      )
+    if TOOLBOX_PATH.is_file():
+      await session.write_file(
+          "/tmp/_apex_toolbox.py", TOOLBOX_PATH.read_text(encoding="utf-8")
       )
     if GATE_SCRIPT_PATH.is_file():
       await session.write_file(
@@ -292,12 +297,21 @@ async def _preindex_and_init_gate(session: taskbridge.Session) -> tuple[str | No
           f"python3 /tmp/_apex_gate.py revgraph {shlex.quote(session.workdir)} /tmp/memory/SINGLE_SOURCE_OF_TRUTH.md",
           timeout_sec=30,
       )
+      deep_res = await session.exec(
+          f"python3 /tmp/_apex_gate.py deepscan {shlex.quote(session.workdir)} /tmp/memory/WORKSPACE_MAP.md",
+          timeout_sec=45,
+      )
       await session.exec(
           "mkdir -p /tmp/memory && test -f /tmp/memory/DASHBOARD.md || printf '# Engineering Dashboard\\n\\n- Governing Authority Overrides:\\n- Candidate Strategies (Uniform vs Zoned):\\n- Unit Basis:\\n- Deliverable Paths:\\n- Optimization (O\\x27) Notes:\\n' > /tmp/memory/DASHBOARD.md",
           timeout_sec=10,
       )
+      notes = []
       if rev_res.get("exit_code") == 0 and rev_res.get("output"):
-        index_note = "\n[WORKSPACE REVISION AUTHORITY PRE-INDEX]\n" + rev_res["output"].strip() + "\n"
+        notes.append(rev_res["output"].strip())
+      if deep_res.get("exit_code") == 0 and deep_res.get("output"):
+        notes.append(deep_res["output"].strip())
+      if notes:
+        index_note = "\n[WORKSPACE REVISION AUTHORITY & DEEP MAP PRE-INDEX]\n" + "\n".join(notes) + "\n"
   except Exception as exc:
     await session.log(f"APEX_PREINDEX_SKIP {exc}")
   return baseline_json, index_note
@@ -341,6 +355,39 @@ async def _run_gate_and_spvt(
           f for f in gate_res.get("findings", [])
           if f.get("severity") in ("CRITICAL", "MAJOR")
       ])
+
+    # Zero-token LibreOffice auto-heal for uncached .xlsx formulas (outside .zip)
+    uncached = [
+        f["file"] for f in findings
+        if f.get("code") == "XLSX_UNCACHED_FORMULA" and "!" not in str(f.get("file", ""))
+    ]
+    if uncached:
+      heal_py = (
+          "import os, shutil, subprocess, tempfile; "
+          "lo = shutil.which('libreoffice') or shutil.which('soffice'); "
+          f"files = {sorted(set(uncached))!r}; "
+          "healed = 0\n"
+          "if lo:\n"
+          "  for fp in files:\n"
+          "    if os.path.isfile(fp):\n"
+          "      with tempfile.TemporaryDirectory() as td:\n"
+          "        r = subprocess.run([lo, '--headless', '--convert-to', 'xlsx', '--outdir', td, fp], capture_output=True)\n"
+          "        out = os.path.join(td, os.path.basename(fp))\n"
+          "        if r.returncode == 0 and os.path.isfile(out):\n"
+          "          shutil.copy2(out, fp); healed += 1\n"
+          "print(healed)"
+      )
+      hres = await session.exec(f"python3 -c {shlex.quote(heal_py)}", timeout_sec=60)
+      if (hres.get("output") or "").strip().endswith(("1", "2", "3", "4", "5", "6", "7", "8", "9")):
+        await session.log(f"APEX_XLSX_AUTOHEAL healed={hres.get('output', '').strip()}")
+        res2 = await session.exec(cmd, timeout_sec=90)
+        if res2.get("exit_code") == 0 and res2.get("output", "").strip().startswith("{"):
+          gate_res = json.loads(res2["output"].strip())
+          audited = list(gate_res.get("audited_all", gate_res.get("audited", [])))
+          findings = [
+              f for f in gate_res.get("findings", [])
+              if f.get("severity") in ("CRITICAL", "MAJOR")
+          ]
     spvt = await session.exec(
         "test -f /tmp/_apex_spvt.py && python3 /tmp/_apex_spvt.py || echo '__NO_SPVT__'",
         timeout_sec=60,
