@@ -1,14 +1,14 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-12-20T16:01:40Z",
+  "created": "2026-12-20T21:00:16Z",
   "harness": {
     "name": "apex-hermes",
     "model_api": "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b",
-    "tree": "63cf52b3a0c4b4f3a30a365936ca98d5301f9655db02011044ddf19b092a89ce",
+    "tree": "ff239a0b4a0c68dc07a275aee2563cd2679d44b6b400f0c06b1db1efd6915b0e",
     "files": {
       ".devcontainer/devcontainer.json": "100644 a88e065e5692f8f89f51b0e181f670e132b38894",
-      ".github/workflows/run_ple.yml": "100644 27465d1efa2c9ca4e35496ba668ea41aabff73f9",
+      ".github/workflows/run_ple.yml": "100644 c753ac5cdda2dff7708d22a4bdc8228f43e13151",
       ".gitignore": "100644 c18dd8d83ceed1806b50b0aaa46beb7e335fff13",
       "LICENSE": "100644 261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
       "README.md": "100644 75d3a7fc8b89f467d3f6604fe1e2c1b8ca764a0d",
@@ -29,7 +29,7 @@
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
       "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
     },
-    "commit": "f9dacb3706d0c2917a5359bcd613cd17cc09e881",
+    "commit": "e7bf0c8165eaeb4441c1f0084505c06e364a3d84",
     "dirty": true
   },
   "tasks": {
@@ -104,12 +104,12 @@
       "skipped": []
     },
     "cooling-water-flush-plan": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261220-105229",
       "trial": "cooling-water-flush-plan__Zcfr7Zb",
       "ended": "ok",
       "reward": 0.205556,
       "tree": "63cf52b3a0c4b4f3a30a365936ca98d5301f9655db02011044ddf19b092a89ce",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "filesystem/final_batch4__mechanical_task5_pcw_flush_mop__blind/output/submission.zip": "26438baffd5232c22272a68f17f26beded581618"
       },
@@ -118,12 +118,12 @@
       "skipped": []
     },
     "data-hall-mep-routing-offset": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261220-105229",
       "trial": "data-hall-mep-routing-offset__SrZJojz",
       "ended": "ok",
       "reward": 0.0,
       "tree": "63cf52b3a0c4b4f3a30a365936ca98d5301f9655db02011044ddf19b092a89ce",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "app/files/dc_model__hall_seed005_d100__mep_routing/output/solution.py": "b05ab5e328a1062ccd94effbfdcff7e55872325b"
       },
@@ -131,15 +131,46 @@
       "deleted": [],
       "skipped": []
     },
-    "heat-rejection-life-cycle-cost": {
-      "run": "apex-hermes-20261220-105229",
-      "trial": "heat-rejection-life-cycle-cost__TkrAfB8",
+    "fire-solve-convergence": {
+      "run": "apex-hermes-20261220-173402",
+      "trial": "fire-solve-convergence__45spbY2",
       "ended": "ok",
-      "reward": 0.0,
-      "tree": "63cf52b3a0c4b4f3a30a365936ca98d5301f9655db02011044ddf19b092a89ce",
+      "reward": 0.364341,
+      "tree": "ff239a0b4a0c68dc07a275aee2563cd2679d44b6b400f0c06b1db1efd6915b0e",
       "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-      "files": {},
-      "final_message": "382350e319cc3eb7d4c1d20b03ad37db85c1ce3b",
+      "files": {
+        "filesystem/CFDME-2025-041_transient_solve_disposition_revA.docx": "1b71b6989ee7692bfbfc08cf73bf877bdc7c014f"
+      },
+      "final_message": "8261e541331010cfa7e6b2a6d3c7efa43d512ae1",
+      "deleted": [],
+      "skipped": []
+    },
+    "fire-test-validation-memo": {
+      "run": "apex-hermes-20261220-173402",
+      "trial": "fire-test-validation-memo__2NEigkv",
+      "ended": "ok; graded again from its deliverables",
+      "reward": 0.365385,
+      "tree": "ff239a0b4a0c68dc07a275aee2563cd2679d44b6b400f0c06b1db1efd6915b0e",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "app/files/output/CFDME-2025-041_E119_validation_memo.docx": "64f10eb83ad505c117cd526ba5ae146303bdd97f",
+        "app/files/output/make_memo.py": "5412a4ae3bf5be53e0b87f91c803ca20dc4a72a8"
+      },
+      "final_message": "da6f49520d90dec87c1341ae03028c1ffdbd062b",
+      "deleted": [],
+      "skipped": []
+    },
+    "heat-rejection-life-cycle-cost": {
+      "run": "apex-hermes-20261220-173402",
+      "trial": "heat-rejection-life-cycle-cost__sHWBZnL",
+      "ended": "ok",
+      "reward": 0.257143,
+      "tree": "ff239a0b4a0c68dc07a275aee2563cd2679d44b6b400f0c06b1db1efd6915b0e",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__mechanical_task3_ct_heat_lcc__blind/output/submission.zip": "4e2351892c65c9ef54753827e462ed1777dbd6ac"
+      },
+      "final_message": "3183d1b4b7d5b15537d26aed7705ed6c378d4905",
       "deleted": [],
       "skipped": []
     }
