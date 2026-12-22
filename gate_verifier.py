@@ -670,6 +670,76 @@ def deep_scan(workdir: str | pathlib.Path, out_md: str | pathlib.Path) -> str:
   return f"DEEP_SCAN: XLSX={len(xlsx_info)} DXF={len(dxf_info)} IFC={len(ifc_info)} | MAP={out_path}"
 
 
+_DELIV_RE = re.compile(
+    r"(?:/app/output/[A-Za-z0-9_.\-/]+|(?<![A-Za-z0-9_/\-])([A-Za-z0-9_\-]+\.(?:xlsx|docx|pdf|ifc|dxf|zip|csv|json|py)))",
+    re.I,
+)
+_IGNORE_EXT_NAMES = {"example.xlsx", "file.pdf", "file.xlsx", "input.csv", "output.csv"}
+
+
+def extract_deliverable_contract(instruction: str, out_md: str | pathlib.Path) -> list[str]:
+  """Zero-token Deliverable Contract extractor (Harness-Bench anti-contract-failure)."""
+  found: list[str] = []
+  seen: set[str] = set()
+  for m in _DELIV_RE.finditer(instruction or ""):
+    tok = m.group(0).strip(".,;:)'\"`")
+    low = tok.lower()
+    if low in _IGNORE_EXT_NAMES or low.startswith("template"):
+      continue
+    if tok not in seen:
+      seen.add(tok)
+      found.append(tok)
+  found = found[:25]
+  lines = [
+      "# DELIVERABLE CONTRACT (Auto-Extracted, Zero-Token)",
+      "- Verify EVERY filename below exists at the exact required path before finishing:",
+      *([f"- [ ] `{f}`" for f in found] if found else ["- *(No explicit file extensions detected in prompt.)*"]),
+      "",
+  ]
+  out_path = pathlib.Path(out_md)
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  out_path.write_text("\n".join(lines), encoding="utf-8")
+  return found
+
+
+def detect_discipline_skill(instruction: str, deep_map_text: str = "") -> tuple[str, str]:
+  """SkillsBench-style Micro-Skill router (injects ONE compact <=12-line checklist)."""
+  blob = ((instruction or "") + "\n" + (deep_map_text or "")).lower()
+  if any(k in blob for k in ("mep", "routing", "duct", "pipe", "offset", "model.ifc")):
+    return "MEP_ROUTING", (
+        "[MICRO-SKILL: MEP / 3D ROUTING]\n"
+        "- Never guess 3D (x,y,z) coordinates in prose. Use `route_mep_3d_grid()` and `check_3d_clearance()` from `/tmp/_apex_toolbox.py`.\n"
+        "- Validate zero clashes (`ok: True`), clearance margin, and IFC4 GlobalId uniqueness (`audit_ifc_inventory`) before saving.\n"
+        "- Check `DELIVERABLE_CONTRACT.md` for exact output filename (`solution.py`, `model.ifc`, or `submission.zip`).\n"
+    )
+  if any(k in blob for k in ("aisc", "diaphragm", "roof-deck", "roof deck", "seismic", "wind", "shear", "beam", "column")):
+    return "STRUCTURAL", (
+        "[MICRO-SKILL: STRUCTURAL / AISC]\n"
+        "- Enforce G=1 hard gates FIRST (D/C <= 0.9985 to absorb floating-point rounding), then optimize weight/cost (O').\n"
+        "- Query `/opt/harness/data/aisc-shapes.csv` via `duckdb` (if present) sorted by ascending weight W for discrete zoning.\n"
+        "- Verify 2D coverage with `check_rect_coverage()` and recalculate all `.xlsx` formulas via LibreOffice headless.\n"
+    )
+  if any(k in blob for k in ("pandapower", "cable", "voltage", "backfeed", "solar", "interconnect", "mv ", "lv ", "division 26")):
+    return "ELECTRICAL", (
+        "[MICRO-SKILL: ELECTRICAL / POWER]\n"
+        "- Verify unit homogeneity (`kW` vs `kVA`, `A`, `V`, `ohm/km`) with `pint` before computing.\n"
+        "- Use `voltage_drop_3ph()` from `/tmp/_apex_toolbox.py` or `pandapower` to verify voltage drop, ampacity & source balance.\n"
+        "- Cross-check all numbers between `.xlsx`/`.docx` deliverables and `final_message.md` before finishing.\n"
+    )
+  if any(k in blob for k in ("grading", "cut", "fill", "spillway", "footing", "settlement", "shoring", "compaction", ".dxf", "site")):
+    return "CIVIL_SITE", (
+        "[MICRO-SKILL: CIVIL / GEOTECH / SITE]\n"
+        "- Use `cut_fill_balance()` from `/tmp/_apex_toolbox.py` for equilibrium pad elevation and `shapely`/`ezdxf` for closed polygons.\n"
+        "- Verify governing revision overrides (`AHJ_Letter > Addendum > RFI`) and avoid superseded drawings.\n"
+        "- Ensure IFC4/DXF deliverables pass `gate_verifier.py` with zero corrupt headers or duplicate GlobalIds.\n"
+    )
+  return "GENERAL", (
+      "[MICRO-SKILL: GENERAL ENGINEERING]\n"
+      "- Follow `SINGLE_SOURCE_OF_TRUTH.md`, `WORKSPACE_MAP.md`, and `DELIVERABLE_CONTRACT.md`.\n"
+      "- Run all calculations in Python, cache `.xlsx` formulas via LibreOffice headless, and verify zero TBD/NaN leaks.\n"
+  )
+
+
 if __name__ == "__main__":
   import sys
   mode = sys.argv[1] if len(sys.argv) > 1 else "audit"

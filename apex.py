@@ -239,7 +239,20 @@ def _run_unit_self_tests() -> tuple[bool, str]:
     if vd["vd_percent"] <= 0 or dp["dp_pa"] <= 0:
       return False, "eng_toolbox physics check failed"
 
-  return True, "revgraph + deep_scan + gate_verifier + opt_helper + eng_toolbox"
+    rt = et.route_mep_3d_grid([(1.5, -1.0, -1.0, 2.5, 1.0, 1.0)], (0.0, 0.0, 0.0), (4.0, 0.0, 0.0), clearance=0.1, step=0.5)
+    if not rt["ok"] or rt["length"] <= 4.0:
+      return False, f"route_mep_3d_grid failed: {rt}"
+    cf = et.cut_fill_balance([10.0, 12.0, 14.0], cell_area=1.0)
+    if abs(cf["pad_elevation"] - 12.0) > 1e-4:
+      return False, f"cut_fill_balance failed: {cf}"
+    req = gv.extract_deliverable_contract("Write /app/output/routing.ifc and summary.xlsx", root / "contract.md")
+    if "/app/output/routing.ifc" not in req or "summary.xlsx" not in req:
+      return False, f"extract_deliverable_contract failed: {req}"
+    disc, skill_txt = gv.detect_discipline_skill("Design data hall MEP duct routing")
+    if disc != "MEP_ROUTING" or "route_mep_3d_grid" not in skill_txt:
+      return False, f"detect_discipline_skill failed: {disc}"
+
+  return True, "revgraph + deep_scan + contract + micro-skill + 3D-A* + cut_fill + gate_verifier + opt_helper"
 
 
 def cmd_check(_args: argparse.Namespace) -> int:

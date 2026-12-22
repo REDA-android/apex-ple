@@ -310,8 +310,22 @@ async def _preindex_and_init_gate(session: taskbridge.Session) -> tuple[str | No
         notes.append(rev_res["output"].strip())
       if deep_res.get("exit_code") == 0 and deep_res.get("output"):
         notes.append(deep_res["output"].strip())
+      try:
+        import gate_verifier as _gv_local
+        contract_files = _gv_local.extract_deliverable_contract(
+            session.instruction, "/tmp/memory/DELIVERABLE_CONTRACT.md"
+        )
+        if contract_files:
+          notes.append("DELIVERABLE_CONTRACT: " + ", ".join(contract_files[:15]))
+        disc, micro_skill = _gv_local.detect_discipline_skill(
+            session.instruction, "\n".join(notes)
+        )
+        await session.log(f"APEX_MICRO_SKILL discipline={disc} contract={len(contract_files)}")
+        notes.append(micro_skill.strip())
+      except Exception:
+        pass
       if notes:
-        index_note = "\n[WORKSPACE REVISION AUTHORITY & DEEP MAP PRE-INDEX]\n" + "\n".join(notes) + "\n"
+        index_note = "\n[WORKSPACE REVISION AUTHORITY, DEEP MAP & MICRO-SKILL]\n" + "\n".join(notes) + "\n"
   except Exception as exc:
     await session.log(f"APEX_PREINDEX_SKIP {exc}")
   return baseline_json, index_note

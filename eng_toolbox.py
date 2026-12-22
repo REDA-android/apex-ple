@@ -164,3 +164,134 @@ def audit_ifc_inventory(ifc_path: str | pathlib.Path) -> dict[str, Any]:
       "ok": dups == 0,
       "top_entities": dict(top),
   }
+
+
+def route_mep_3d_grid(
+    obstacles_aabb: list[tuple[float, float, float, float, float, float]],
+    start: tuple[float, float, float],
+    goal: tuple[float, float, float],
+    clearance: float = 0.0,
+    step: float = 0.5,
+    bend_penalty: float = 2.0,
+    margin: float = 2.0,
+    max_nodes: int = 200000,
+) -> dict[str, Any]:
+  """Exact 6-direction orthogonal 3D A* MEP router with bend penalty & obstacle inflation.
+
+  Each obstacle is `(xmin, ymin, zmin, xmax, ymax, zmax)`.
+  Returns collision-free polyline waypoints, total length, and bend count.
+  """
+  import heapq
+
+  if step <= 0:
+    return {"ok": False, "error": "step must be > 0", "waypoints": []}
+
+  inflated = [
+      (x1 - clearance, y1 - clearance, z1 - clearance, x2 + clearance, y2 + clearance, z2 + clearance)
+      for (x1, y1, z1, x2, y2, z2) in obstacles_aabb
+  ]
+  all_xs = [start[0], goal[0]] + [v for b in inflated for v in (b[0], b[3])]
+  all_ys = [start[1], goal[1]] + [v for b in inflated for v in (b[1], b[4])]
+  all_zs = [start[2], goal[2]] + [v for b in inflated for v in (b[2], b[5])]
+  min_x, max_x = min(all_xs) - margin, max(all_xs) + margin
+  min_y, max_y = min(all_ys) - margin, max(all_ys) + margin
+  min_z, max_z = min(all_zs) - margin, max(all_zs) + margin
+
+  def to_idx(pt: tuple[float, float, float]) -> tuple[int, int, int]:
+    return (
+        int(round((pt[0] - min_x) / step)),
+        int(round((pt[1] - min_y) / step)),
+        int(round((pt[2] - min_z) / step)),
+    )
+
+  def to_pt(idx: tuple[int, int, int]) -> tuple[float, float, float]:
+    return (round(min_x + idx[0] * step, 4), round(min_y + idx[1] * step, 4), round(min_z + idx[2] * step, 4))
+
+  def blocked(idx: tuple[int, int, int]) -> bool:
+    x, y, z = to_pt(idx)
+    if x < min_x or x > max_x or y < min_y or y > max_y or z < min_z or z > max_z:
+      return True
+    for (x1, y1, z1, x2, y2, z2) in inflated:
+      if x1 <= x <= x2 and y1 <= y <= y2 and z1 <= z <= z2:
+        return True
+    return False
+
+  s_idx = to_idx(start)
+  g_idx = to_idx(goal)
+  dirs = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+
+  def h(i: tuple[int, int, int]) -> float:
+    return (abs(i[0] - g_idx[0]) + abs(i[1] - g_idx[1]) + abs(i[2] - g_idx[2])) * step
+
+  pq: list[tuple[float, float, tuple[int, int, int], int]] = [(h(s_idx), 0.0, s_idx, -1)]
+  best: dict[tuple[tuple[int, int, int], int], float] = {(s_idx, -1): 0.0}
+  parent: dict[tuple[tuple[int, int, int], int], tuple[tuple[int, int, int], int]] = {}
+  visited = 0
+
+  while pq and visited < max_nodes:
+    _, g_cost, cur, pdir = heapq.heappop(pq)
+    visited += 1
+    if cur == g_idx:
+      raw_path: list[tuple[int, int, int]] = []
+      state: tuple[tuple[int, int, int], int] | None = (cur, pdir)
+      while state is not None:
+        raw_path.append(state[0])
+        state = parent.get(state)
+      raw_path.reverse()
+      # Compress collinear points into clean corner waypoints
+      pts = [to_pt(i) for i in raw_path]
+      waypoints = [pts[0]]
+      for k in range(1, len(pts) - 1):
+        d1 = (pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1], pts[k][2] - pts[k - 1][2])
+        d2 = (pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1], pts[k + 1][2] - pts[k][2])
+        if d1 != d2:
+          waypoints.append(pts[k])
+      if len(pts) > 1:
+        waypoints.append(pts[-1])
+      length = sum(
+          abs(waypoints[i + 1][0] - waypoints[i][0])
+          + abs(waypoints[i + 1][1] - waypoints[i][1])
+          + abs(waypoints[i + 1][2] - waypoints[i][2])
+          for i in range(len(waypoints) - 1)
+      )
+      return {
+          "ok": True,
+          "waypoints": waypoints,
+          "length": round(length, 4),
+          "bends": max(0, len(waypoints) - 2),
+          "visited": visited,
+      }
+    if g_cost > best.get((cur, pdir), math.inf):
+      continue
+    for d_id, (dx, dy, dz) in enumerate(dirs):
+      nxt = (cur[0] + dx, cur[1] + dy, cur[2] + dz)
+      if nxt != g_idx and blocked(nxt):
+        continue
+      turn = bend_penalty if (pdir != -1 and d_id != pdir) else 0.0
+      ng = g_cost + step + turn
+      st = (nxt, d_id)
+      if ng < best.get(st, math.inf):
+        best[st] = ng
+        parent[st] = (cur, pdir)
+        heapq.heappush(pq, (ng + h(nxt), ng, nxt, d_id))
+
+  return {"ok": False, "error": "no path found within max_nodes", "visited": visited, "waypoints": []}
+
+
+def cut_fill_balance(elevations: list[float], cell_area: float = 1.0) -> dict[str, float]:
+  """Solve exact balanced pad elevation where Cut Volume == Fill Volume."""
+  if not elevations:
+    return {"pad_elevation": 0.0, "cut_volume": 0.0, "fill_volume": 0.0}
+  lo, hi = min(elevations), max(elevations)
+  for _ in range(60):
+    mid = 0.5 * (lo + hi)
+    cut = sum(max(0.0, z - mid) for z in elevations) * cell_area
+    fill = sum(max(0.0, mid - z) for z in elevations) * cell_area
+    if cut > fill:
+      lo = mid
+    else:
+      hi = mid
+  pad = 0.5 * (lo + hi)
+  cut = sum(max(0.0, z - pad) for z in elevations) * cell_area
+  fill = sum(max(0.0, pad - z) for z in elevations) * cell_area
+  return {"pad_elevation": pad, "cut_volume": cut, "fill_volume": fill}
