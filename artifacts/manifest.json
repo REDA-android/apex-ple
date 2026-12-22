@@ -1,7 +1,7 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-12-22T15:06:20Z",
+  "created": "2026-12-22T21:42:30Z",
   "harness": {
     "name": "apex-hermes",
     "model_api": "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b",
@@ -30,7 +30,7 @@
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
       "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
     },
-    "commit": "e03e8cf90b07a7717c794d78b425576386744920",
+    "commit": "44e9ceaa08236c439580507acf8c9dff83d9de7c",
     "dirty": true
   },
   "tasks": {
@@ -335,12 +335,12 @@
       "skipped": []
     },
     "engineers-estimate-check": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261222-125557",
       "trial": "engineers-estimate-check__LujyGE7",
       "ended": "ok",
       "reward": 0.086957,
       "tree": "1102d3d16966ed3b47e653446c9b32010ed81e80193193a3b3fff7501a1d6117",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "app/tools/.apps_data/.coordinator/config/config.json": "f7b7354d29a0cf2c3ed1d97a7e92fc3782b2c6eb",
         "filesystem/Correspondence/Client/Memo_to_Callaway_2026-10-31.docx": "d6601fcd7c6ba5d8b08935d9ba14e3eeab964f83"
@@ -350,12 +350,12 @@
       "skipped": []
     },
     "foundation-strategy": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261222-125557",
       "trial": "foundation-strategy__zfYHWdZ",
       "ended": "ok",
       "reward": 0.29375,
       "tree": "1102d3d16966ed3b47e653446c9b32010ed81e80193193a3b3fff7501a1d6117",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "filesystem/dc_structural__foundation_strategy__blind/output/submission.zip": "947bb638484c68aab0a2026334721c774d0d1113"
       },
@@ -364,16 +364,30 @@
       "skipped": []
     },
     "landscape-sheet-revision": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261222-125557",
       "trial": "landscape-sheet-revision__RxWt4H8",
       "ended": "ok",
       "reward": 0.103896,
       "tree": "1102d3d16966ed3b47e653446c9b32010ed81e80193193a3b3fff7501a1d6117",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "app/files/output/Memo_to_Callaway_L4_Street_Tree_Revision_10312026.md": "640f13ca9a4c2dfd5d85ea5fbe09d27f27ab71fc"
       },
       "final_message": "0472d8a035f472365dd04a6467e9688c03f22765",
+      "deleted": [],
+      "skipped": []
+    },
+    "data-hall-device-takeoff": {
+      "run": "apex-hermes-20261222-155924",
+      "trial": "data-hall-device-takeoff__uywW9kQ",
+      "ended": "ok",
+      "reward": 0.13913,
+      "tree": "c1e5c675b2b354f977eadc9864c4a176d8e5322131caccdee45db2ab82ac5ba7",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__electrical_task17_ec_0205_d100__blind/output/submission.zip": "30ee5d6da646a69ac7edf86b779f4362c8a680ee"
+      },
+      "final_message": "391e5f7a0f3c56d67247caa19ba21dd5e8d2074b",
       "deleted": [],
       "skipped": []
     }
