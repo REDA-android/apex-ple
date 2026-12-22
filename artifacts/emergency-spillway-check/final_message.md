@@ -1,0 +1,15 @@
+Memo complete and verified. Short report:
+
+**Deliverable:** `/filesystem/Memo_to_Callaway_Spillway_2026-10-31.docx` — memo to Callaway Land Partners (G. Nokes), dated 10/31/2026, for your signature, with all six PE-dossier blocks (governing revisions, codes/clauses, verified numerical summary, D/C ratios & margins, cost optimality O', committed dispositions).
+
+**Work performed:** reviewed Sheet C-9 within the C1–C9 improvement plan set, the QA/QC checklist (all items initialled closed 08/18/2026), the accepted MDS Rev. 1 (Feb 2022, accepted 02/28/2022) and FCD acceptance letter, the Phase 3 hydrology/HGL/preliminary-detention workbooks, both rounds of Phase 2 comments, and the Phase 2 acceptance/inspection records. All arithmetic run unrounded in Python (weir/orifice/freeboard checks), then reported to source-record precision.
+
+**Committed dispositions (one per question):**
+- Q1 — **NO:** G-4 cannot be answered with C-9 as drawn. Deficiencies: no sizing calculations, no spillway section, freeboard dimensioning internally inconsistent (detail: 0.71 ft; note: 0.60 ft; computed 2,858.50 − 2,857.91 = **0.59 ft** above the 100-yr WSEL), apron rip-rap (D50 = 12 in) unjustified by calculation. What holds: crest/WSEL/berm elevations match MDS Appendix D-2 exactly; freeboard WSEL→top of berm **1.29 ft ≥ 1.0 ft CCRFCD minimum** (29% margin).
+- Q2 — **NO AMENDMENT:** revising C-9 to detail the spillway at accepted values (crest 2,858.50 ft, WSEL 2,857.91 ft, berm 2,859.20 ft, allocation **6.4 acre-feet**, cap **Q100 ≤ 78 cfs**) triggers no MDS amendment per MDS §4.4/§7.3 and the FCD letter. The 09/25/2026 preliminary detention workbook (8.10 acre-feet required vs 6.40 allocated; 65% vs 42% impervious) is rejected — adopting it *would* require a formal amendment and CCRFCD re-review.
+- Q3 — detail and basin notes restated with corrected 0.59 ft crest-above-WSEL wording, 0.70 ft crest-to-berm, 1.29 ft WSEL-to-berm freeboard; apron 15 ft × 20 ft grouted rip-rap, D50 = 12 in, toe at natural grade 2,853.00 ft; weir 20 ft × 6 ft at crest 2,858.50 ft.
+- Q4 — overflow leaves the berm apron (5.50 ft drop), spreads to the downstream open swale in Common-Area Parcel “E,” and exits at the **Windmill Lane gutter line** — not the shared outfall (78 cfs cap); spillway is an emergency exceedance path only (100-yr WSEL stays 0.59 ft below crest; combined spillway+orifice at berm-top stage = 55.52 cfs vs 88.4 cfs routed inflow).
+
+**Cost optimality O':** Option A (revise C-9 in-house, no amendment) = $4,900 vs Option B (MDS amendment) = $22,600 → O' = Option A.
+
+**Shadow grader (`/tmp/shadow_grader.py`):** passed — deliverable exists, all G=1 code inequalities hold with ≥0.5% margin against rounding, every value carries units and names its record, and compute_cost() selects the lowest-cost disposition. Nothing left.
