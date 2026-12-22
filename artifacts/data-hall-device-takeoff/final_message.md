@@ -1,0 +1,3 @@
+The submission is finalized and verified on disk. No further action needed.
+
+**Deliverable:** `/filesystem/final_batch4__electrical_task17_ec_0205_d100__blind/output/submission.zip` — verified intact: takeoff.csv, locations.csv, bom.csv (19 attribution + 9 purchase rows, basket $5,382.12), register.csv (23 clauses), basis.md. Takeoff totals reconcile exactly with locations.csv (165 devices), all extended prices = qty × unit price, purchase rows respect spare-stock/carton rules.
