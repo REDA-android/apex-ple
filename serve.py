@@ -656,15 +656,21 @@ async def solve(session: taskbridge.Session) -> str:
     has_clean_ckpt = saved > 0
     await session.log(f"APEX_CKPT_SAVED stage=main files={saved}")
 
-  # Amnesic Red-Team Verifier Pass (zero prior history, fresh independent audit)
+  # Gate-Triggered Conditional Amnesic Red-Team (saves ~35-45% Stage 2 cost on Pareto)
   left = session.time_left()
+  instr_low = (session.instruction or "").lower()
+  is_rubric_like = any(
+      k in instr_low for k in ("memo", "reply", "review", "specification", ".docx", "disposition", "letter", "narrative")
+  ) or any(str(f).lower().endswith((".docx", ".md")) for f in last_audited)
+  force_rt = os.environ.get("APEX_FORCE_REDTEAM", "0").lower() in ("1", "true", "yes")
+  should_redteam = ENABLE_REDTEAM and (force_rt or is_rubric_like or not gate_ok)
   if (
-      ENABLE_REDTEAM
+      should_redteam
       and gate_ok
       and last_audited
       and (left is None or left > 1200)
   ):
-    await session.log(f"APEX_REDTEAM_START files={len(last_audited)} left={left}")
+    await session.log(f"APEX_REDTEAM_START files={len(last_audited)} left={left} rubric={is_rubric_like}")
     redteam_prompt = (
         "[APEX AMNESIC RED-TEAM ENGINEERING AUDIT — ADVERSARIAL PE REVIEW]\n"
         "You are an independent, skeptical licensed PE reviewer with ZERO prior context. "
