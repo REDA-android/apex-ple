@@ -251,8 +251,17 @@ def _run_unit_self_tests() -> tuple[bool, str]:
     disc, skill_txt = gv.detect_discipline_skill("Design data hall MEP duct routing")
     if disc != "MEP_ROUTING" or "route_mep_3d_grid" not in skill_txt:
       return False, f"detect_discipline_skill failed: {disc}"
+    h_res = oh.halton_optimize(
+        {"x": (0.0, 10.0)},
+        lambda p: (p["x"] >= 3.0, (p["x"] - 3.0) / 10.0, p["x"] * 2.0, "ok"),
+        n_samples=200,
+        safety_margin=0.01,
+        log_path=root / "halton.md",
+    )
+    if not h_res["best"] or h_res["best"]["params"]["x"] < 3.09:
+      return False, f"halton_optimize failed: {h_res}"
 
-  return True, "revgraph + deep_scan + contract + micro-skill + 3D-A* + cut_fill + gate_verifier + opt_helper"
+  return True, "revgraph + deep_scan + contract + micro-skill + 3D-A* + cut_fill + halton + gate_verifier + opt_helper"
 
 
 def cmd_check(_args: argparse.Namespace) -> int:

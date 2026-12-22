@@ -142,3 +142,80 @@ def evolve_discrete(
       "unique_evals": len(seen),
       "best": best_feasible,
   }
+
+
+def _van_der_corput(index: int, base: int) -> float:
+  f = 1.0
+  r = 0.0
+  i = index
+  while i > 0:
+    f /= base
+    r += f * (i % base)
+    i //= base
+  return r
+
+
+def halton_optimize(
+    bounds: dict[str, tuple[float, float]],
+    eval_fn: Callable[[dict[str, float]], tuple[bool, float, float, str]],
+    *,
+    n_samples: int = 2000,
+    safety_margin: float = 0.005,
+    refine_iters: int = 4,
+    minimize: bool = True,
+    log_path: str | pathlib.Path = EXP_LOG_DEFAULT,
+) -> dict[str, Any]:
+  """Zero-dependency Halton QMC feasibility mapper + local coordinate refinement.
+
+  `eval_fn(params)` returns `(is_valid, margin, objective, note)` where
+  `margin >= safety_margin` absorbs floating-point rounding near G=1 boundaries.
+  """
+  primes = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53)
+  keys = list(bounds.keys())
+  lp = pathlib.Path(log_path)
+  best: dict[str, Any] | None = None
+  best_obj: float | None = None
+  feasible_count = 0
+
+  def _record(cand: dict[str, float], ok: bool, margin: float, obj: float, note: str, tag: str) -> bool:
+    nonlocal best, best_obj, feasible_count
+    if not ok or margin < safety_margin:
+      return False
+    feasible_count += 1
+    better = best_obj is None or (obj < best_obj if minimize else obj > best_obj)
+    if better:
+      best_obj = obj
+      best = {"params": dict(cand), "obj": obj, "margin": margin, "note": note}
+      _append_log(lp, f"- [{tag} G=1 m={margin:.4f}] obj={obj:.6g} params={json.dumps(cand)} | {note}")
+      return True
+    return False
+
+  for idx in range(1, n_samples + 1):
+    cand = {
+        k: bounds[k][0] + _van_der_corput(idx, primes[d % len(primes)]) * (bounds[k][1] - bounds[k][0])
+        for d, k in enumerate(keys)
+    }
+    ok, margin, obj, note = eval_fn(cand)
+    _record(cand, ok, margin, obj, note, "HALTON")
+
+  if best is not None:
+    step_frac = 0.05
+    for r_i in range(refine_iters):
+      cur = dict(best["params"])
+      improved = False
+      for k in keys:
+        lo, hi = bounds[k]
+        span = (hi - lo) * step_frac
+        for sign in (-1.0, 1.0):
+          trial = dict(cur)
+          trial[k] = min(hi, max(lo, cur[k] + sign * span))
+          ok, margin, obj, note = eval_fn(trial)
+          if _record(trial, ok, margin, obj, note, f"REFINE{r_i}"):
+            cur = trial
+            improved = True
+      if not improved:
+        step_frac *= 0.4
+
+  _append_log(lp, f"- [HALTON SUMMARY] samples={n_samples} feasible={feasible_count} best={best}")
+  return {"samples": n_samples, "feasible_count": feasible_count, "best": best}
+
