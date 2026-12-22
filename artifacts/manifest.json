@@ -1,7 +1,7 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-12-22T01:32:40Z",
+  "created": "2026-12-22T12:35:58Z",
   "harness": {
     "name": "apex-hermes",
     "model_api": "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b",
@@ -30,7 +30,7 @@
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
       "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
     },
-    "commit": "7a9ad25bd435f5b195939de0af1609aa2fbef52d",
+    "commit": "0230b4f5916b8360d40a4b051bbd1fc3a877d5a1",
     "dirty": true
   },
   "tasks": {
@@ -176,12 +176,12 @@
       "skipped": []
     },
     "backfeed-energization-reply": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261221-233053",
       "trial": "backfeed-energization-reply__zFFmADv",
       "ended": "ok",
       "reward": 0.163934,
       "tree": "1102d3d16966ed3b47e653446c9b32010ed81e80193193a3b3fff7501a1d6117",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "app/output/.helpers_cache/db_diff.log": "d193f4d795aa77af4fa66488fccc0ee81a6e0775",
         "app/output/.helpers_cache/db_diff.txt": "cde9e71f036f69e28bdfd4ec74f78eeb89cc0eb0",
@@ -293,12 +293,12 @@
       "skipped": []
     },
     "data-center-site-model": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261221-233053",
       "trial": "data-center-site-model__vCLRyMV",
       "ended": "ok",
       "reward": 0.0,
       "tree": "1102d3d16966ed3b47e653446c9b32010ed81e80193193a3b3fff7501a1d6117",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "app/files/frontier__DCBim__p6_002/submission/model.ifc": "0e6d6650dd38508bba4eec69215c4e3a0303992f"
       },
@@ -307,16 +307,30 @@
       "skipped": []
     },
     "frame-extension-method": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261221-233053",
       "trial": "frame-extension-method__RCBGG7b",
       "ended": "ok",
       "reward": 0.3067,
       "tree": "1102d3d16966ed3b47e653446c9b32010ed81e80193193a3b3fff7501a1d6117",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "filesystem/field_eng__constructability_4d__blind/output/submission.zip": "dc5e3bfdd2b468dc7fb9a7c967b7c04cf570601c"
       },
       "final_message": "227406cf6f84601d572daee5cb79272399a90370",
+      "deleted": [],
+      "skipped": []
+    },
+    "mv-conveyance-study": {
+      "run": "apex-hermes-20261222-065049",
+      "trial": "mv-conveyance-study__Q5kYa8x",
+      "ended": "ok",
+      "reward": 0.145055,
+      "tree": "1102d3d16966ed3b47e653446c9b32010ed81e80193193a3b3fff7501a1d6117",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__electrical_task12_conveyance_study__blind/output/submission.zip": "da92f2d1f8972479f32105b0efdcca829f3a442f"
+      },
+      "final_message": "89bf82cecf6bb33558a89813bf13f3d2088cdd75",
       "deleted": [],
       "skipped": []
     }
