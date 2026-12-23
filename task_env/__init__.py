@@ -102,6 +102,35 @@ def _upload(path: str, data: bytes) -> None:
       raise OSError(done.get("error"))
 
 
+def _truncate_stdout(
+    output: str, max_bytes: int = 4096, head_lines: int = 40, tail_lines: int = 40
+) -> str:
+  """Caps large bash stdout sent to the LLM while preserving head + tail context."""
+  raw_bytes = len(output.encode("utf-8", "replace"))
+  if raw_bytes <= max_bytes:
+    return output
+  lines = output.splitlines()
+  if len(lines) <= head_lines + tail_lines:
+    half = max_bytes // 2
+    head = output[:half]
+    tail = output[-half:]
+    return (
+        f"{head}\n\n[APEX STDOUT FIREWALL: {raw_bytes} bytes truncated; "
+        f"showing head+tail. Redirect to /tmp/last_cmd.log to inspect full output.]\n\n{tail}"
+    )
+  omitted = len(lines) - head_lines - tail_lines
+  return (
+      "\n".join(lines[:head_lines])
+      + f"\n\n[APEX STDOUT FIREWALL: {omitted} lines / {raw_bytes} bytes omitted; "
+      "showing first 40 + last 40 lines. Redirect to /tmp/last_cmd.log to inspect full output.]\n\n"
+      + "\n".join(lines[-tail_lines:])
+  )
+
+
+def _run_truncate_disabled() -> bool:
+  return os.environ.get("APEX_DISABLE_STDOUT_FIREWALL", "0").lower() in ("1", "true", "yes")
+
+
 def _run(
     command: str, stdin: bytes | None, timeout: int, login: bool
 ) -> tuple[str, int]:
@@ -170,6 +199,7 @@ def _run(
       _post(
           "exec", {"command": f"rm -f {out} {inp} {src}", "timeout_sec": 30}, 90
       )
+    output = _truncate_stdout(output) if not _run_truncate_disabled() else output
     return output, int(result.get("exit_code", 1))
   # a relay failure goes back to the model as the command's output
   except Exception as exc:  # pylint: disable=broad-exception-caught

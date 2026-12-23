@@ -627,6 +627,20 @@ async def solve(session: taskbridge.Session) -> str:
       findings, audited = await _run_gate_and_spvt(
           session, baseline_json, require_deliverables=require_deliv
       )
+      if (
+          last_answer
+          and "file-mutation verifier" in last_answer.lower()
+          and "failed" in last_answer.lower()
+      ):
+        findings.append({
+            "severity": "CRITICAL",
+            "file": "hermes_mutation",
+            "code": "FILE_MUTATION_FAILED",
+            "detail": (
+                "Hermes reported a failed file edit/patch on the previous turn. "
+                "Verify every target file on disk (ls/stat/read_file) and rewrite cleanly."
+            ),
+        })
       if not findings:
         await session.log(f"APEX_GATE_PASS stage={stage} round={r_idx} files={len(audited)}")
         return True, audited
