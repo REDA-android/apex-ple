@@ -462,7 +462,7 @@ def main() -> int:
   p_run.add_argument("--batch-size", type=int, default=1, help="Number of auto-selected tasks per run")
   p_run.add_argument("--attempts", type=int, default=1)
   p_run.add_argument("--redteam", choices=["0", "1"], default="0")
-  p_run.add_argument("--gemini-model", default="gemini/gemma-4-26b-a4b-it")
+  p_run.add_argument("--gemini-model", default="gemini/gemini-helium")
   p_run.add_argument("--nvidia-model", default="openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b")
   p_run.add_argument("--watch", action="store_true", help="Watch CI run and auto-pull artifacts when done")
   p_run.set_defaults(func=cmd_run)

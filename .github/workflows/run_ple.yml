@@ -20,9 +20,9 @@ on:
         default: "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b"
         type: string
       gemini_model:
-        description: "Gemini/Gemma model ID for gemini_official (default: gemini/gemma-4-26b-a4b-it)"
+        description: "Gemini/Gemma model ID for gemini_official (default: gemini/gemini-helium)"
         required: false
-        default: "gemini/gemma-4-26b-a4b-it"
+        default: "gemini/gemini-helium"
         type: string
       tasks:
         description: "Comma-separated task IDs, or 'auto' for next 3 missing tasks"
