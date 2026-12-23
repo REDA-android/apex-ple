@@ -123,6 +123,14 @@ jobs:
           cd "${{ github.workspace }}"
           git checkout -- submission.yaml
           if [ -d artifacts ] && [ -n "$(ls -A artifacts 2>/dev/null)" ]; then
+            POISONED=$(grep -rlE "rate-limited every one of|You exceeded your current quota" artifacts/*/final_message.md 2>/dev/null || true)
+            if [ -n "$POISONED" ]; then
+              echo "Removing rate-limit-poisoned artifacts before commit:"
+              echo "$POISONED"
+              for pf in $POISONED; do
+                rm -rf "$(dirname "$pf")"
+              done
+            fi
             if (cd /tmp/ple-runner && uv run python -m kit artifacts "${{ github.workspace }}"); then
               git config user.name "github-actions[bot]"
               git config user.email "github-actions[bot]@users.noreply.github.com"

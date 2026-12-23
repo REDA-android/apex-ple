@@ -565,6 +565,13 @@ async def solve(session: taskbridge.Session) -> str:
 
   max_rate_retries = int(os.environ.get("APEX_MAX_RATE_RETRIES", "3"))
   rate_backoffs = (65, 120, 180)
+  hard_quota_markers = (
+      "exceeded your current quota",
+      "check your plan and billing details",
+      "quota exceeded for metric",
+      "generaterequestsperday",
+      "daily limit",
+  )
   transient_markers = (
       "rate-limited every one of",
       "http 429",
@@ -574,6 +581,10 @@ async def solve(session: taskbridge.Session) -> str:
       "overloaded",
       "try again later",
   )
+
+  def _is_hard_quota_error(text: str) -> bool:
+    low = (text or "").lower()
+    return any(m in low for m in hard_quota_markers)
 
   def _is_transient_rate_error(text: str) -> bool:
     low = (text or "").lower()
@@ -585,6 +596,11 @@ async def solve(session: taskbridge.Session) -> str:
 
   for retry_idx in range(1, max_rate_retries + 1):
     if not _is_transient_rate_error(last_answer):
+      break
+    if _is_hard_quota_error(last_answer):
+      await session.log(
+          f"APEX_HARD_QUOTA_STOP retry={retry_idx} reason=daily_quota_exhausted"
+      )
       break
     left = session.time_left()
     wait_sec = rate_backoffs[min(retry_idx - 1, len(rate_backoffs) - 1)]
@@ -601,16 +617,14 @@ async def solve(session: taskbridge.Session) -> str:
         f"[APEX RESUME AFTER TRANSIENT API RATE LIMIT (retry {retry_idx})]\n"
         "Your previous pass was interrupted by a temporary HTTP 429/503 API "
         "rate limit. All files in the workspace and `/tmp/_apex_ledger.txt` "
-        "were preserved. Inspect the workspace and `/tmp/_apex_ledger.txt` "
-        "first so you do NOT redo finished work, complete all remaining "
-        "engineering calculations and required deliverables, run "
-        "`/tmp/_apex_spvt.py` if present, and provide your final summary.\n\n"
-        + session.instruction
-        + index_note
-        + APEX_PROTOCOL
+        "were preserved. Inspect `/tmp/memory/DELIVERABLE_CONTRACT.md` and "
+        "the workspace first so you do NOT redo finished work, complete all "
+        "remaining deliverables, run `/tmp/_apex_spvt.py` if present, and "
+        "provide your concise final summary.\n\n"
+        + session.instruction[:4000]
     )
     ans, last_code = await _run_hermes_pass(resume_prompt, f"resume{retry_idx}")
-    if ans:
+    if ans and (not _is_transient_rate_error(ans) or _is_transient_rate_error(last_answer)):
       last_answer = ans
 
   require_deliv = _expects_file_deliverables(session.instruction)
