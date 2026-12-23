@@ -1,20 +1,20 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-12-23T09:51:51Z",
+  "created": "2026-12-23T18:16:28Z",
   "harness": {
     "name": "apex-hermes",
-    "model_api": "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b",
-    "tree": "c1e5c675b2b354f977eadc9864c4a176d8e5322131caccdee45db2ab82ac5ba7",
+    "model_api": "gemini/gemini-helium",
+    "tree": "cc09e992a416e0715abd94a7afe602498e575c4e1e146244a49bf42fba9a7ef5",
     "files": {
       ".devcontainer/devcontainer.json": "100644 a88e065e5692f8f89f51b0e181f670e132b38894",
-      ".github/workflows/run_ple.yml": "100644 c753ac5cdda2dff7708d22a4bdc8228f43e13151",
+      ".github/workflows/run_ple.yml": "100644 208b3986b3e15b18c18deff95cbe7cca30991825",
       ".github/workflows/run_ple_parallel.yml": "100644 d9660bc55f5bd9bf8930077e14e59162d06f52b1",
       ".gitignore": "100644 c18dd8d83ceed1806b50b0aaa46beb7e335fff13",
       "LICENSE": "100644 261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
       "README.md": "100644 75d3a7fc8b89f467d3f6604fe1e2c1b8ca764a0d",
       "WRITEUP.md": "100644 9ef6feaec11a588d3803f99209321b31d5d9636d",
-      "apex.py": "100755 802a0168f4ed990d6f4d5f9fcdfea4703a6e19f2",
+      "apex.py": "100755 4fd32da4c1187841d4d994abae42171d987a421b",
       "eng_toolbox.py": "100644 839ff6a665a534e84cc2dac8789616e1cdb6530b",
       "figures/figure1_architecture.png": "100644 6d53c7caefffc71b722521e5b3eb02f74e7a0b27",
       "figures/figure2_pareto.png": "100644 8feb6c3e4ddb655dd321683aabf4c5ef5e1a437f",
@@ -23,14 +23,14 @@
       "gate_verifier.py": "100644 eb5f2bc6b7e2424d3bce2ad1afc6455e86ac0cae",
       "opt_helper.py": "100644 986bf2fb2e6ede6398a095701be92db8c96afc74",
       "run_ple_codespace.sh": "100644 4cdad07e44ee62f8430efe6be85ed9a45f98a773",
-      "serve.py": "100644 7eabedf12ed30c93897182f6a6df7ae3e0cea7c1",
-      "submission.yaml": "100644 e3cf1cd9c7d0591e7143558fe5af85f79c6eb51b",
-      "task_env/__init__.py": "100644 d5baef18ee181304641cec7c638976e752d72520",
+      "serve.py": "100644 eebc41f676a77cdde190dd61bcde0958a3700578",
+      "submission.yaml": "100644 c9ecb4943d4fc0a5f0b78137b64cd3d3212ba79b",
+      "task_env/__init__.py": "100644 05fd08ef7da8bb42f8cc7f7d171a7570365bac48",
       "task_env/plugin.yaml": "100644 8c04ee1f503a556332508c006b98f7e8bb8594ec",
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
       "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
     },
-    "commit": "fe2d1affef9c30d52d20a3c82ce5613423558185",
+    "commit": "b67d8a1e343950eea0b91425f6e55dc4e113a632",
     "dirty": true
   },
   "tasks": {
@@ -509,12 +509,12 @@
       "skipped": []
     },
     "division-26-specifications": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261223-060611",
       "trial": "division-26-specifications__uwq2XmS",
       "ended": "ok",
       "reward": 0.0,
       "tree": "c1e5c675b2b354f977eadc9864c4a176d8e5322131caccdee45db2ab82ac5ba7",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "filesystem/final_batch4__electrical_task8_electrical_specs__blind/output/submission.zip": "3f1c3b1273aa14898fdf996ae46e1125b114d21d"
       },
@@ -523,12 +523,12 @@
       "skipped": []
     },
     "les-mesh-resolution": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261223-060611",
       "trial": "les-mesh-resolution__yxQj4AF",
       "ended": "ok",
       "reward": 0.02439,
       "tree": "c1e5c675b2b354f977eadc9864c4a176d8e5322131caccdee45db2ab82ac5ba7",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "filesystem/CFDME-2025-041_resolution_note_revA.docx": "2a3c840648cb6f8cb9bd7ccf3d64f142a33519c2"
       },
@@ -537,16 +537,28 @@
       "skipped": []
     },
     "lv-cable-sizing": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261223-060611",
       "trial": "lv-cable-sizing__ioSvim4",
       "ended": "ok",
       "reward": 0.068052,
       "tree": "c1e5c675b2b354f977eadc9864c4a176d8e5322131caccdee45db2ab82ac5ba7",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "filesystem/electrical__lv_cable_sizing__blind/output/submission.zip": "aa0847ed4ef60a2145b91acc08d823013d6fffce"
       },
       "final_message": "6a0426db272a2f4f40ed483898ca8fede51846ea",
+      "deleted": [],
+      "skipped": []
+    },
+    "footing-settlement-verification": {
+      "run": "apex-hermes-20261223-171201",
+      "trial": "footing-settlement-verification__qnm2eC5",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "cc09e992a416e0715abd94a7afe602498e575c4e1e146244a49bf42fba9a7ef5",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {},
+      "final_message": "471bc43ead97ede75d835ee1558f96db0e2a76a0",
       "deleted": [],
       "skipped": []
     }
