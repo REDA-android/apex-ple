@@ -1,15 +1,15 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-12-23T18:16:28Z",
+  "created": "2026-12-23T20:45:22Z",
   "harness": {
     "name": "apex-hermes",
-    "model_api": "gemini/gemini-helium",
-    "tree": "cc09e992a416e0715abd94a7afe602498e575c4e1e146244a49bf42fba9a7ef5",
+    "model_api": "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "tree": "f41797010f5855d43f9a4a95db732b1b8049e196b61703592c60c693a3470e23",
     "files": {
       ".devcontainer/devcontainer.json": "100644 a88e065e5692f8f89f51b0e181f670e132b38894",
-      ".github/workflows/run_ple.yml": "100644 208b3986b3e15b18c18deff95cbe7cca30991825",
-      ".github/workflows/run_ple_parallel.yml": "100644 d9660bc55f5bd9bf8930077e14e59162d06f52b1",
+      ".github/workflows/run_ple.yml": "100644 b7e9d064e8075dd6365629516245598cab25651d",
+      ".github/workflows/run_ple_parallel.yml": "100644 90d9889c0b41e0b58763b1a75b743baee52e1a14",
       ".gitignore": "100644 c18dd8d83ceed1806b50b0aaa46beb7e335fff13",
       "LICENSE": "100644 261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
       "README.md": "100644 75d3a7fc8b89f467d3f6604fe1e2c1b8ca764a0d",
@@ -23,14 +23,14 @@
       "gate_verifier.py": "100644 eb5f2bc6b7e2424d3bce2ad1afc6455e86ac0cae",
       "opt_helper.py": "100644 986bf2fb2e6ede6398a095701be92db8c96afc74",
       "run_ple_codespace.sh": "100644 4cdad07e44ee62f8430efe6be85ed9a45f98a773",
-      "serve.py": "100644 eebc41f676a77cdde190dd61bcde0958a3700578",
-      "submission.yaml": "100644 c9ecb4943d4fc0a5f0b78137b64cd3d3212ba79b",
+      "serve.py": "100644 bcb3277b3f337fb1d120d8056a866366edd8b23d",
+      "submission.yaml": "100644 e3cf1cd9c7d0591e7143558fe5af85f79c6eb51b",
       "task_env/__init__.py": "100644 05fd08ef7da8bb42f8cc7f7d171a7570365bac48",
       "task_env/plugin.yaml": "100644 8c04ee1f503a556332508c006b98f7e8bb8594ec",
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
       "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
     },
-    "commit": "b67d8a1e343950eea0b91425f6e55dc4e113a632",
+    "commit": "b82a62475bba61cfa364f355729ab33754170143",
     "dirty": true
   },
   "tasks": {
@@ -551,14 +551,43 @@
       "skipped": []
     },
     "footing-settlement-verification": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261223-171201",
       "trial": "footing-settlement-verification__qnm2eC5",
       "ended": "ok",
       "reward": 0.0,
       "tree": "cc09e992a416e0715abd94a7afe602498e575c4e1e146244a49bf42fba9a7ef5",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {},
       "final_message": "471bc43ead97ede75d835ee1558f96db0e2a76a0",
+      "deleted": [],
+      "skipped": []
+    },
+    "fill-compaction-acceptance": {
+      "run": "apex-hermes-20261223-193609",
+      "trial": "fill-compaction-acceptance__NavGhjw",
+      "ended": "ok",
+      "reward": 0.314815,
+      "tree": "f41797010f5855d43f9a4a95db732b1b8049e196b61703592c60c693a3470e23",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/Thelbridge_Materials_Acceptance_Fill_Compaction_2026-0708.docx": "9e210abe8de4908a99254c077c6908a8e8b57fb1"
+      },
+      "final_message": "b5a16eafb3dd08dd701c7538ac2dc38d119aa218",
+      "deleted": [],
+      "skipped": []
+    },
+    "shoring-design-verification": {
+      "run": "apex-hermes-20261223-193609",
+      "trial": "shoring-design-verification__Z6Mc7b5",
+      "ended": "ok",
+      "reward": 0.139344,
+      "tree": "f41797010f5855d43f9a4a95db732b1b8049e196b61703592c60c693a3470e23",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/Birchwood/PackageA/00_Program/Thelbridge_Verification_Register_PkgA.xlsx": "24e56c823a21cf45e3d3af7637a375992829485a",
+        "filesystem/Thelbridge_Verification_Memo_Item048_BlockB.docx": "7e3cc6998ff38da9192401fd30d0625ff6dd5409"
+      },
+      "final_message": "5133954c86062f96aa2ed02ff77f2dd8520f1d77",
       "deleted": [],
       "skipped": []
     }
