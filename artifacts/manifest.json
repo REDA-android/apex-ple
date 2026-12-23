@@ -1,7 +1,7 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-12-22T23:32:12Z",
+  "created": "2026-12-23T09:51:51Z",
   "harness": {
     "name": "apex-hermes",
     "model_api": "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b",
@@ -30,7 +30,7 @@
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
       "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
     },
-    "commit": "b11b3222ca2fe1028cd888752b1181f843505ae6",
+    "commit": "fe2d1affef9c30d52d20a3c82ce5613423558185",
     "dirty": true
   },
   "tasks": {
@@ -392,12 +392,12 @@
       "skipped": []
     },
     "pre-application-capacity-response": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261222-224603",
       "trial": "pre-application-capacity-respons__YeS93U6",
       "ended": "ok",
       "reward": 0.846154,
       "tree": "c1e5c675b2b354f977eadc9864c4a176d8e5322131caccdee45db2ab82ac5ba7",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "app/output/.helpers_cache/db_diff.log": "4206174fdb51f89fe3522dc1ce7062e6e965e27d",
         "app/output/.helpers_cache/db_diff.txt": "344e99af340661cbe267913eec3ed10557079f79",
@@ -505,6 +505,48 @@
         "filesystem/ALN-108_PreApplication_Response.docx": "5f7c0f47e826a30b7d5784cf83576ab7f0a8fc5c"
       },
       "final_message": "041e5b441c000a798b670947c780d87c7594c8b5",
+      "deleted": [],
+      "skipped": []
+    },
+    "division-26-specifications": {
+      "run": "apex-hermes-20261223-060611",
+      "trial": "division-26-specifications__uwq2XmS",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "c1e5c675b2b354f977eadc9864c4a176d8e5322131caccdee45db2ab82ac5ba7",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__electrical_task8_electrical_specs__blind/output/submission.zip": "3f1c3b1273aa14898fdf996ae46e1125b114d21d"
+      },
+      "final_message": "7cbc329233f53503fd90e312873f2fe55f8d4106",
+      "deleted": [],
+      "skipped": []
+    },
+    "les-mesh-resolution": {
+      "run": "apex-hermes-20261223-060611",
+      "trial": "les-mesh-resolution__yxQj4AF",
+      "ended": "ok",
+      "reward": 0.02439,
+      "tree": "c1e5c675b2b354f977eadc9864c4a176d8e5322131caccdee45db2ab82ac5ba7",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/CFDME-2025-041_resolution_note_revA.docx": "2a3c840648cb6f8cb9bd7ccf3d64f142a33519c2"
+      },
+      "final_message": "a3c6f155f60451cc2a96436305e62b00f26ed28f",
+      "deleted": [],
+      "skipped": []
+    },
+    "lv-cable-sizing": {
+      "run": "apex-hermes-20261223-060611",
+      "trial": "lv-cable-sizing__ioSvim4",
+      "ended": "ok",
+      "reward": 0.068052,
+      "tree": "c1e5c675b2b354f977eadc9864c4a176d8e5322131caccdee45db2ab82ac5ba7",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/electrical__lv_cable_sizing__blind/output/submission.zip": "aa0847ed4ef60a2145b91acc08d823013d6fffce"
+      },
+      "final_message": "6a0426db272a2f4f40ed483898ca8fede51846ea",
       "deleted": [],
       "skipped": []
     }
