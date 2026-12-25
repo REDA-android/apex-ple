@@ -1,4 +1,4 @@
-name: Run PLE Dev Tasks (v10.0)
+name: Run PLE Dev Tasks (v11.1)
 
 on:
   workflow_dispatch:
@@ -182,17 +182,15 @@ jobs:
           if [ -d artifacts ] && [ -n "$(ls -A artifacts 2>/dev/null)" ]; then
             POISONED=$(grep -rlE "rate-limited every one of|You exceeded your current quota" artifacts/*/final_message.md 2>/dev/null || true)
             if [ -n "$POISONED" ]; then
-              echo "Removing rate-limit-poisoned artifacts before commit:"
+              echo "Skipping artifacts commit: rate-limit-poisoned output detected (keeping previous valid artifacts intact):"
               echo "$POISONED"
-              for pf in $POISONED; do
-                rm -rf "$(dirname "$pf")"
-              done
+              exit 0
             fi
             if (cd /tmp/ple-runner && uv run python -m kit artifacts "${{ github.workspace }}"); then
               git config user.name "github-actions[bot]"
               git config user.email "github-actions[bot]@users.noreply.github.com"
               git add artifacts submission.yaml
-              git diff --staged --quiet || (git commit -m "Update verified PLE dev-set artifacts (v9.2)" && git pull --rebase origin main && git push)
+              git diff --staged --quiet || (git commit -m "Update verified PLE dev-set artifacts (v11.1)" && git pull --rebase origin main && git push)
             else
               echo "Skipping artifacts commit: kit artifacts reported unusable/empty artifacts."
             fi
