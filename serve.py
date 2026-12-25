@@ -185,7 +185,7 @@ def summary_route() -> dict[str, Any]:
       "timeout": AUX_TIMEOUT_SEC,
       "no_progress_timeout": AUX_TIMEOUT_SEC,
   }
-  if os.environ.get("ANTHROPIC_BASE_URL"):
+  if os.environ.get("ANTHROPIC_BASE_URL") or "gemini" in os.environ.get("MODEL_NAME", "").lower():
     route["context_length"] = CLAUDE_CONTEXT
   return route
 
@@ -214,7 +214,7 @@ def hermes_config(
           "reasoning_effort": reasoning_effort(),
       },
       "memory": {"memory_enabled": False, "user_profile_enabled": False},
-      "compression": {"enabled": True, "threshold": 0.50},
+      "compression": {"enabled": True, "threshold": 0.50, "threshold_tokens": 300000},
       "terminal": {"backend": "task", "cwd": session.workdir, "timeout": 180},
       "delegation": {"max_iterations": DELEGATE_MAX_ITERATIONS},
       "checkpoints": {"enabled": False},
@@ -244,12 +244,12 @@ CKPT_DIR = "/tmp/_apex_checkpoint"
 
 APEX_PROTOCOL = """
 ---
-[APEX-HERMES v10.0 ENGINEERING PROTOCOL]
-1. **Single Source of Truth, Deep Map & Contract (`/tmp/memory/`)**: Read `SINGLE_SOURCE_OF_TRUTH.md`, `WORKSPACE_MAP.md` (pre-indexed XLSX/CSV headers, DXF layers, IFC entities), and `DELIVERABLE_CONTRACT.md` FIRST. Enforce `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary` (break ties by latest date). NEVER use `SUPERSEDED` revisions.
-2. **Test-First Shadow Grader (`/tmp/shadow_grader.py`)**: Before finalizing deliverables, write and run `/tmp/shadow_grader.py` verifying: (a) every exact path/filename in `DELIVERABLE_CONTRACT.md`, (b) all governing code inequalities (`G=1` with `>= 0.5%` rounding margin), (c) physical conservation balances (`verify_conservation_balance`), and (d) `compute_cost()` (`O'`). Do not finish until `shadow_grader.py` exits 0.
-3. **Executable Physics & Offline Solvers (`/opt/harness/venv/bin/python` + `/tmp/_apex_toolbox.py`)**: Never do mental arithmetic. Use `/tmp/_apex_toolbox.py` (`route_mep_3d_grid`, `cut_fill_balance`, `check_rect_coverage`, `check_3d_clearance`, `voltage_drop_3ph`, `darcy_weisbach_dp`, `audit_ifc_inventory`, `verify_conservation_balance`, `mc_sensitivity_check`, `solve_milp_exact`) and `/opt/harness/venv/bin/python` (`ortools`, `pint`, `shapely`, `trimesh`, `ezdxf`, `duckdb`, `pymupdf`/`fitz`, `CoolProp`, `fluids`, `pandapower`, `sympy`; AISC steel table at `/opt/harness/data/aisc-shapes.csv` if present).
-4. **Hard Gates First (G=1), Then Exact MILP / Halton / FunSearch O' Optimization (`/tmp/_apex_opt_helper.py`)**: Never guess numerical dimensions by hand. Use `solve_milp_exact` / `ortools`, `halton_optimize(margin>=0.005)`, `evolve_priority_fn`, or `grid_search`/`evolve_discrete` to find the lowest-cost `G=1` design, then run `mc_sensitivity_check` (±1%) so solutions are never knife-edge fragile.
-5. **P.E. Stamped Dossier, Cached Excel & Strict Disk Verification**: For memos/reports (`.md`, `.docx`, `.pdf`), cover 6 blocks: (1) Governing revisions vs. superseded rejected, (2) Codes & clauses, (3) Verified numbers matching `.xlsx`, (4) D/C ratios & margins, (5) Cost optimality (`O'`) vs. rejected alternatives, (6) Clear disposition. Recalculate `.xlsx` formulas via `libreoffice --headless --convert-to xlsx`, confirm every edited file actually landed on disk (`ls -l`), and keep `stdout` concise.
+[APEX-HERMES v11.0 ENGINEERING PROTOCOL — STATIC PREFIX]
+1. **Single Source of Truth, SQLite Index & Contract (`/tmp/memory/`)**: Start by checking `SINGLE_SOURCE_OF_TRUTH.md`, `WORKSPACE_MAP.md`, `DELIVERABLE_CONTRACT.md`, and `MICRO_SKILL.md`. Use `/tmp/memory/WORKSPACE_INDEX.sqlite` (`files` & `entries` tables) via one Python/SQLite query instead of repeated `ls`/`find`/`grep` turns. Enforce `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary` (latest date wins). NEVER use `SUPERSEDED` revisions.
+2. **Batch Independent Calls & Keep Context Lean**: Issue independent file reads, queries, and checks together in one turn (or inside one Python script) to cut turns and quadratic cache-read cost. Never dump raw `.ifc`, `.dxf`, or huge `.csv` files into `stdout`; filter in Python/SQL.
+3. **Executable Physics & Offline Solvers (`/opt/harness/venv/bin/python` + `/tmp/_apex_toolbox.py`)**: Never do mental arithmetic. Use `/tmp/_apex_toolbox.py` (`route_mep_3d_grid`, `cut_fill_balance`, `check_rect_coverage`, `check_3d_clearance`, `voltage_drop_3ph`, `darcy_weisbach_dp`, `audit_ifc_inventory`, `verify_conservation_balance`, `mc_sensitivity_check`, `solve_milp_exact`) and `/opt/harness/venv/bin/python` (`ortools`, `pint`, `shapely`, `trimesh`, `ezdxf`, `duckdb`, `pymupdf`/`fitz`, `CoolProp`, `fluids`, `pandapower`, `sympy`; AISC table at `/opt/harness/data/aisc-shapes.csv` if present).
+4. **Hard Gates First (`G=1`), Then Exact MILP / Halton / FunSearch (`O'`)**: Never guess dimensions by hand. Use `solve_milp_exact`/`ortools`, `halton_optimize(margin>=0.005)`, `evolve_priority_fn`, or `grid_search`/`evolve_discrete` to minimize cost while keeping `G=1`, then check `mc_sensitivity_check` (±1%).
+5. **Test-First Shadow Grader (`/tmp/_apex_spvt.py`) & P.E. Stamped Dossier**: Write and execute `/tmp/_apex_spvt.py` verifying (a) every exact path/filename in `DELIVERABLE_CONTRACT.md`, (b) all governing code inequalities with `>=0.5%` margin, (c) `verify_conservation_balance`, and (d) `compute_cost()`. For memos/reports (`.md`, `.docx`, `.pdf`), cover 6 blocks: governing vs. superseded revisions, code clauses, Python-matched numbers, D/C margins, cost optimality vs. rejected options, and clear disposition. Recalculate `.xlsx` via `libreoffice --headless --convert-to xlsx`, ensure `.py` deliverables pass `py_compile` (`chmod 644`), and confirm deliverables on disk (`ls -l`).
 """
 
 
@@ -361,6 +361,10 @@ async def _preindex_and_init_gate(
           f"python3 /tmp/_apex_gate.py deepscan {shlex.quote(session.workdir)} /tmp/memory/WORKSPACE_MAP.md",
           timeout_sec=45,
       )
+      meta_res = await session.exec(
+          f"python3 /tmp/_apex_gate.py metadb {shlex.quote(session.workdir)} /tmp/memory/WORKSPACE_INDEX.sqlite",
+          timeout_sec=45,
+      )
       await session.exec(
           "mkdir -p /tmp/memory && test -f /tmp/memory/DASHBOARD.md || printf '# Engineering Dashboard\\n\\n- Governing Authority Overrides:\\n- Candidate Strategies (Uniform vs Zoned):\\n- Unit Basis:\\n- Deliverable Paths:\\n- Optimization (O\\x27) Notes:\\n' > /tmp/memory/DASHBOARD.md",
           timeout_sec=10,
@@ -370,6 +374,8 @@ async def _preindex_and_init_gate(
         notes.append(rev_res["output"].strip())
       if deep_res.get("exit_code") == 0 and deep_res.get("output"):
         notes.append(deep_res["output"].strip())
+      if meta_res.get("exit_code") == 0 and meta_res.get("output"):
+        notes.append(meta_res["output"].strip())
       try:
         if str(HERE) not in sys.path:
           sys.path.insert(0, str(HERE))
@@ -700,6 +706,22 @@ async def solve(session: taskbridge.Session) -> str:
       if rep_ans and not _is_repetition_abort(rep_ans):
         last_answer = rep_ans
 
+  if not (last_answer or "").strip():
+    left = session.time_left()
+    if left is None or left > 300:
+      await session.log("APEX_EMPTY_RECOVER triggered=1")
+      empty_prompt = (
+          "[APEX RECOVERY AFTER BLANK / TRUNCATED OUTPUT]\n"
+          "Your previous pass ended with empty visible output (e.g., long hidden "
+          "thinking hit output limit). Do NOT write long preamble. Inspect existing "
+          "files on disk, finish all deliverables in `/tmp/memory/DELIVERABLE_CONTRACT.md`, "
+          "verify with `/tmp/_apex_gate.py`, and reply with a concise bullet summary.\n\n"
+          + session.instruction[:3500]
+      )
+      emp_ans, last_code = await _run_hermes_pass(empty_prompt, "empty_recover")
+      if emp_ans and not _is_transient_rate_error(emp_ans) and not _is_repetition_abort(emp_ans):
+        last_answer = emp_ans
+
   require_deliv = _expects_file_deliverables(session.instruction)
   has_clean_ckpt = False
   last_audited: list[str] = []
@@ -762,7 +784,7 @@ async def solve(session: taskbridge.Session) -> str:
     has_clean_ckpt = saved > 0
     await session.log(f"APEX_CKPT_SAVED stage=main files={saved}")
 
-  # Gate-Triggered Conditional Amnesic Red-Team (saves ~35-45% Stage 2 cost on Pareto)
+  # Gate-Triggered Conditional L3 Task-First Independent Review (arXiv:2610.34577v1)
   left = session.time_left()
   instr_low = (session.instruction or "").lower()
   is_rubric_like = any(
@@ -778,21 +800,20 @@ async def solve(session: taskbridge.Session) -> str:
   ):
     await session.log(f"APEX_REDTEAM_START files={len(last_audited)} left={left} rubric={is_rubric_like}")
     redteam_prompt = (
-        "[APEX AMNESIC RED-TEAM ENGINEERING AUDIT — ADVERSARIAL PE REVIEW]\n"
-        "You are an independent, skeptical licensed PE reviewer with ZERO prior context. "
-        "Assume the previous engineer made subtle revision, unit, schema, or zoning mistakes. "
-        "Every claim you accept must be verified against ground-truth files:\n"
-        "1. Read `/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md` and `/tmp/memory/EXP_LOG.md` (if present) "
-        "and verify EVERY governing Addendum/RFI/AHJ/Rev override — confirm NO superseded revision was used.\n"
-        "2. Write and run an independent Python verification script `/tmp/_apex_redteam.py` "
-        "to check physical orders of magnitude, unit homogeneity (`kW` vs `kVA`, `psi` vs `kPa`, "
-        "`ft` vs `m`, `psf` vs `kPa`), governing code limits (G=1), exact deliverable filenames/sheet headers "
-        "(including inside `submission.zip` if present), and CAD/IFC geometry/clearances.\n"
-        "3. Challenge Cost & Zoning (`O'`): using `/tmp/_apex_opt_helper.py`, check if any member/cable/zone "
-        "is oversized vs. the catalog or if a zoned schedule cuts cost/weight while preserving G=1. "
-        "Re-pack `submission.zip` cleanly if updated.\n"
-        "4. If everything already passes 100% with exact schemas and is cost-optimal, leave the deliverables "
-        "intact and confirm in your summary.\n\n"
+        "[APEX L3 TASK-FIRST INDEPENDENT PE REVIEW — ZERO PRIOR CONTEXT]\n"
+        "You are an independent licensed PE auditor. Derive requirements strictly from "
+        "the task specification and authoritative project files (do NOT trust prior claims):\n"
+        "1. Query `/tmp/memory/WORKSPACE_INDEX.sqlite` and read `/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md` "
+        "and `/tmp/memory/DELIVERABLE_CONTRACT.md` to confirm EVERY Addendum/RFI/AHJ override was "
+        "honored and NO superseded revision was used.\n"
+        "2. Write and run `/tmp/_apex_redteam.py` independently checking: exact required paths/headers "
+        "(including inside `submission.zip`), unit homogeneity (`kW` vs `kVA`, `psi` vs `kPa`, `ft` vs `m`, "
+        "`psf` vs `kPa`), `verify_conservation_balance()`, hard safety/code gates (`G=1` with >=0.5% margin), "
+        "cached `.xlsx` formulas, `.py` syntax (`py_compile`), and CAD/IFC clearances.\n"
+        "3. Challenge Cost & Zoning (`O'`): use `/tmp/_apex_opt_helper.py` to check if any member/cable/zone "
+        "is oversized vs. the catalog while keeping `G=1`.\n"
+        "4. Fix only verified defects (re-pack `.zip` cleanly if changed); otherwise keep deliverables intact "
+        "and return a concise PE audit summary.\n\n"
         f"Deliverables on disk:\n{json.dumps(last_audited[:50], indent=2)}\n\n"
         f"Original Task Specification:\n{session.instruction}"
     )

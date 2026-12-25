@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Zero-Token Deterministic Pre-Finish Gate Suite for APEX-HERMES v10.0.
+"""Zero-Token Deterministic Pre-Finish Gate Suite for APEX-HERMES v11.0.
 
 Stdlib-only verifier module that audits deliverable integrity, Excel formula
 errors, NaN/Inf/broken-numeric leaks, unresolved placeholders, IFC4 structural
@@ -308,11 +308,26 @@ def check_zip(path: pathlib.Path) -> list[GateFinding]:
             sub = check_csv(out_f)
           elif ext in (".md", ".txt", ".yaml", ".yml"):
             sub = check_text(out_f)
+          elif ext == ".py":
+            sub = check_py_syntax(out_f)
           for f in sub:
             findings.append(GateFinding(f.severity, f"{path}!{info.filename}", f.code, f.detail))
   except (zipfile.BadZipFile, OSError) as exc:
     findings.append(GateFinding("CRITICAL", str(path), "ZIP_CORRUPT", str(exc)))
   return findings
+
+
+def check_py_syntax(path: pathlib.Path) -> list[GateFinding]:
+  """Zero-token syntax audit for Python deliverables (e.g., output/solution.py)."""
+  import ast
+  try:
+    src = path.read_text(encoding="utf-8", errors="replace")
+    ast.parse(src, filename=str(path))
+    return []
+  except SyntaxError as exc:
+    return [GateFinding("CRITICAL", str(path), "PY_SYNTAX_ERROR", f"line {exc.lineno}: {exc.msg}")]
+  except Exception as exc:
+    return [GateFinding("CRITICAL", str(path), "UNREADABLE_PY", str(exc))]
 
 
 def audit_workspace(
@@ -365,6 +380,8 @@ def audit_workspace(
       findings.extend(check_csv(p))
     elif ext in (".md", ".txt", ".yaml", ".yml"):
       findings.extend(check_text(p))
+    elif ext == ".py":
+      findings.extend(check_py_syntax(p))
 
   check_template_parity_findings = check_template_parity(root, audited)
   findings.extend(check_template_parity_findings)
@@ -896,6 +913,111 @@ def detect_discipline_skill(instruction: str, deep_map_text: str = "") -> tuple[
   )
 
 
+def build_metadata_db(
+    workdir: str | pathlib.Path,
+    db_path: str | pathlib.Path = "/tmp/memory/WORKSPACE_INDEX.sqlite",
+) -> str:
+  """Build a zero-token SQLite metadata index of project files and key structures.
+
+  Implements metadata-assisted search (arXiv:2611.12122v1 Sec 4.2.2) so agents
+  replace 10-30 ls/find/grep turns with a single SQL lookup.
+  """
+  import sqlite3
+  root = pathlib.Path(workdir)
+  db_p = pathlib.Path(db_path)
+  db_p.parent.mkdir(parents=True, exist_ok=True)
+  if db_p.exists():
+    db_p.unlink()
+  conn = sqlite3.connect(str(db_p))
+  cur = conn.cursor()
+  cur.execute(
+      "CREATE TABLE files (path TEXT PRIMARY KEY, name TEXT, ext TEXT, dir TEXT,"
+      " size_bytes INTEGER, authority_tier TEXT, auth_rank INTEGER)"
+  )
+  cur.execute(
+      "CREATE TABLE entries (path TEXT, kind TEXT, locator TEXT, preview TEXT)"
+  )
+  skip_dirs = {".git", "__pycache__", ".venv", "node_modules"}
+  file_count = 0
+  entry_count = 0
+  for p in sorted(root.rglob("*")):
+    if not p.is_file() or any(part in skip_dirs or part.startswith(".") for part in p.parts):
+      continue
+    if file_count >= 1500:
+      break
+    rel = str(p.relative_to(root))
+    ext = p.suffix.lower()
+    size = p.stat().st_size
+    tier, rank = _classify_authority(rel)
+    cur.execute(
+        "INSERT OR REPLACE INTO files VALUES (?,?,?,?,?,?,?)",
+        (rel, p.name, ext, str(p.parent.relative_to(root)), size, tier, rank),
+    )
+    file_count += 1
+    if ext == ".xlsx" and size <= 30 * 1024 * 1024:
+      for sname, hdr in _xlsx_sheet_headers(p, max_cols=10).items():
+        cur.execute("INSERT INTO entries VALUES (?,?,?,?)", (rel, "xlsx_sheet", sname, " | ".join(hdr)))
+        entry_count += 1
+    elif ext == ".csv" and size <= 20 * 1024 * 1024:
+      try:
+        with p.open("r", encoding="utf-8", errors="replace") as fh:
+          hdr = [c.strip()[:36] for c in next(csv.reader(fh), [])][:16]
+        if hdr:
+          cur.execute("INSERT INTO entries VALUES (?,?,?,?)", (rel, "csv_cols", "row1", " | ".join(hdr)))
+          entry_count += 1
+      except Exception:
+        pass
+    elif ext == ".dxf" and size <= 25 * 1024 * 1024:
+      try:
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        layers = sorted(set(re.findall(r"\nLAYER\s*\n(?:.*?\n)*?\s*2\s*\n([^\n\r]+)", txt)))[:30]
+        if layers:
+          cur.execute("INSERT INTO entries VALUES (?,?,?,?)", (rel, "dxf_layers", f"n={len(layers)}", " | ".join(layers)))
+          entry_count += 1
+      except Exception:
+        pass
+    elif ext == ".ifc" and size <= 40 * 1024 * 1024:
+      try:
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        cnts: dict[str, int] = {}
+        for m in re.finditer(r"=\s*(IFC[A-Z0-9]+)\(", txt):
+          et = m.group(1)
+          if et in ("IFCWALL", "IFCSLAB", "IFCBEAM", "IFCCOLUMN", "IFCFLOWSEGMENT", "IFCFLOWFITTING", "IFCDISTRIBUTIONELEMENT", "IFCBUILDINGSTOREY", "IFCSPACE"):
+            cnts[et] = cnts.get(et, 0) + 1
+        if cnts:
+          cur.execute("INSERT INTO entries VALUES (?,?,?,?)", (rel, "ifc_entities", "summary", ", ".join(f"{k}={v}" for k, v in sorted(cnts.items()))))
+          entry_count += 1
+      except Exception:
+        pass
+    elif ext in (".md", ".txt") and size <= 2 * 1024 * 1024:
+      try:
+        lines = p.read_text(encoding="utf-8", errors="replace").splitlines()[:300]
+        for idx, ln in enumerate(lines, start=1):
+          s = ln.strip()
+          if s.startswith("#") or re.match(r"^(?:Section|SECTION|Article|TABLE|APPENDIX|NOTE)\b", s):
+            cur.execute("INSERT INTO entries VALUES (?,?,?,?)", (rel, "heading", f"L{idx}", s[:140]))
+            entry_count += 1
+            if entry_count >= 5000:
+              break
+      except Exception:
+        pass
+    elif ext == ".py" and size <= 512 * 1024:
+      try:
+        import ast as _ast
+        tree = _ast.parse(p.read_text(encoding="utf-8", errors="replace"))
+        for node in tree.body:
+          if isinstance(node, (_ast.FunctionDef, _ast.AsyncFunctionDef, _ast.ClassDef)):
+            cur.execute("INSERT INTO entries VALUES (?,?,?,?)", (rel, "py_symbol", f"L{node.lineno}", f"{type(node).__name__}:{node.name}"))
+            entry_count += 1
+      except Exception:
+        pass
+  cur.execute("CREATE INDEX idx_entries_path ON entries(path)")
+  cur.execute("CREATE INDEX idx_entries_kind ON entries(kind)")
+  conn.commit()
+  conn.close()
+  return f"METADB: FILES={file_count} ENTRIES={entry_count} | DB={db_p}"
+
+
 if __name__ == "__main__":
   import sys
   mode = sys.argv[1] if len(sys.argv) > 1 else "audit"
@@ -908,6 +1030,9 @@ if __name__ == "__main__":
   elif mode == "deepscan":
     out_md = sys.argv[3] if len(sys.argv) > 3 else "/tmp/memory/WORKSPACE_MAP.md"
     print(deep_scan(target, out_md))
+  elif mode == "metadb":
+    out_db = sys.argv[3] if len(sys.argv) > 3 else "/tmp/memory/WORKSPACE_INDEX.sqlite"
+    print(build_metadata_db(target, out_db))
   elif mode == "save_ckpt":
     ckpt = sys.argv[3] if len(sys.argv) > 3 else "/tmp/_apex_checkpoint"
     rels = json.loads(sys.argv[4]) if len(sys.argv) > 4 else []

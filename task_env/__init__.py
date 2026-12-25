@@ -127,6 +127,37 @@ def _truncate_stdout(
   )
 
 
+_SEEN_LINES: dict[str, None] = {}
+_SEEN_MAX = 4000
+
+
+def _dedup_stdout(output: str, min_line_len: int = 56) -> str:
+  """Cross-output exact-line deduplication (arXiv:2611.12122v1 Sec 4.2.1).
+
+  Collapses repeated long boilerplate/log lines seen in earlier tool outputs
+  without mutating cached history. Leaves short code lines intact.
+  """
+  if len(output) <= 2048:
+    return output
+  import hashlib
+  out_lines: list[str] = []
+  dups = 0
+  for line in output.splitlines():
+    stripped = line.strip()
+    if len(stripped) >= min_line_len:
+      h = hashlib.blake2b(stripped.encode("utf-8", "replace"), digest_size=8).hexdigest()
+      if h in _SEEN_LINES:
+        dups += 1
+        continue
+      _SEEN_LINES[h] = None
+      if len(_SEEN_LINES) > _SEEN_MAX:
+        _SEEN_LINES.pop(next(iter(_SEEN_LINES)))
+    out_lines.append(line)
+  if dups < 3:
+    return output
+  return "\n".join(out_lines) + f"\n[APEX DEDUP: {dups} repeated line(s) from earlier outputs omitted]"
+
+
 def _run_truncate_disabled() -> bool:
   return os.environ.get("APEX_DISABLE_STDOUT_FIREWALL", "0").lower() in ("1", "true", "yes")
 
@@ -199,7 +230,12 @@ def _run(
       _post(
           "exec", {"command": f"rm -f {out} {inp} {src}", "timeout_sec": 30}, 90
       )
-    output = _truncate_stdout(output) if not _run_truncate_disabled() else output
+    if not _run_truncate_disabled():
+      cmd_l = command.lstrip()
+      is_direct_read = any(
+          cmd_l.startswith(p) for p in ("cat ", "sed -n", "nl ", "head ", "tail ")
+      )
+      output = _truncate_stdout(output if is_direct_read else _dedup_stdout(output))
     return output, int(result.get("exit_code", 1))
   # a relay failure goes back to the model as the command's output
   except Exception as exc:  # pylint: disable=broad-exception-caught

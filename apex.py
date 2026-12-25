@@ -161,7 +161,7 @@ def cmd_status(_args: argparse.Namespace) -> int:
   scores = [float((tasks_map.get(t) or {}).get("reward", 0.0) or 0.0) for t in DEV_TASKS_29]
   mean_29 = sum(scores) / len(DEV_TASKS_29)
 
-  print(f"APEX-HERMES v10.0 Unified CLI | Repo: {_gh_repo()} | HEAD: {_head_sha()}")
+  print(f"APEX-HERMES v11.0 Unified CLI | Repo: {_gh_repo()} | HEAD: {_head_sha()}")
   print(f"Artifacts Coverage: {len(done)}/{len(DEV_TASKS_29)} tasks | 29-Task Mean: {mean_29:.4f}")
   for disc, tlist in DISCIPLINE_TASKS.items():
     d_done = sum(1 for t in tlist if t in done)
@@ -343,7 +343,38 @@ def _run_unit_self_tests() -> tuple[bool, str]:
     if r_gate.returncode != 0 or "MISSING_REQUIRED_DELIVERABLE" not in r_gate.stdout:
       return False, f"gate_py runtime failed: rc={r_gate.returncode} err={r_gate.stderr} out={r_gate.stdout[:300]}"
 
-  return True, "v10.0 suite (revgraph+deep_scan+contract+abs_ckpt+micro-skill+3D-A*+cut_fill+conservation+MC+halton+FunSearch+firewall+serve-scripts)"
+    # v11.0 tests: Python deliverable syntax check, SQLite metadata index, cross-output dedup
+    bad_py = root / "broken_solution.py"
+    bad_py.write_text("def f(:\n  pass\n", encoding="utf-8")
+    if not any(f.code == "PY_SYNTAX_ERROR" for f in gv.check_py_syntax(bad_py)):
+      return False, "check_py_syntax missed SyntaxError"
+    good_py = root / "clean_solution.py"
+    good_py.write_text("def compute_area(w, h):\n  return w * h\n", encoding="utf-8")
+    if gv.check_py_syntax(good_py):
+      return False, "check_py_syntax flagged valid Python"
+
+    db_path = root / "idx.sqlite"
+    mdb = gv.build_metadata_db(root, db_path)
+    if "METADB:" not in mdb or not db_path.is_file():
+      return False, f"build_metadata_db failed: {mdb}"
+    import sqlite3
+    conn = sqlite3.connect(str(db_path))
+    rows = conn.execute("SELECT kind, preview FROM entries WHERE preview LIKE '%compute_area%'").fetchall()
+    conn.close()
+    if not rows:
+      return False, "build_metadata_db failed to index py_symbol compute_area"
+
+    te_ns: dict[str, Any] = {"_SEEN_LINES": {}, "_SEEN_MAX": 4000}
+    for node in ast.parse(te_src).body:
+      if isinstance(node, ast.FunctionDef) and node.name == "_dedup_stdout":
+        exec(compile(ast.Module([node], type_ignores=[]), "<dedup>", "exec"), te_ns)
+    rep_lines = "\n".join(f"DUP-ROW-{i:02d}-" + ("A" * 64) for i in range(40))
+    _ = te_ns["_dedup_stdout"](rep_lines)
+    deduped = te_ns["_dedup_stdout"](rep_lines)
+    if "APEX DEDUP" not in deduped or len(deduped) >= len(rep_lines):
+      return False, "task_env _dedup_stdout failed to collapse repeated lines"
+
+  return True, "v11.0 suite (revgraph+deep_scan+metadb+contract+abs_ckpt+py_syntax+micro-skill+3D-A*+cut_fill+conservation+MC+halton+FunSearch+dedup+firewall+serve-scripts)"
 
 
 def cmd_check(_args: argparse.Namespace) -> int:
@@ -371,6 +402,11 @@ def cmd_check(_args: argparse.Namespace) -> int:
   else:
     print("[FAIL] submission.yaml must end on model_api: google-cloud/gemini-4-neon")
     ok = False
+
+  if 'MAX_OUTPUT_TOKENS: "65536"' in sub:
+    print('[PASS] submission.yaml MAX_OUTPUT_TOKENS = "65536"')
+  else:
+    print('[WARN] submission.yaml MAX_OUTPUT_TOKENS is not "65536" (Neon cap)')
 
   if 'APEX_ENABLE_REDTEAM: "1"' in sub:
     print('[PASS] submission.yaml APEX_ENABLE_REDTEAM = "1"')
@@ -503,7 +539,7 @@ def cmd_diag(_args: argparse.Namespace) -> int:
   manifest = _load_manifest()
   tasks_map = manifest.get("tasks", {})
   arts = {p.name for p in (REPO_DIR / "artifacts").iterdir() if p.is_dir()} if (REPO_DIR / "artifacts").is_dir() else set()
-  print(f"=== APEX-HERMES v10.0 — 29-TASK DIAGNOSTIC TABLE ===")
+  print(f"=== APEX-HERMES v11.0 — 29-TASK DIAGNOSTIC TABLE ===")
   for disc, tlist in DISCIPLINE_TASKS.items():
     print(f"\n[{disc}]")
     for t in tlist:
@@ -534,7 +570,7 @@ def cmd_diag(_args: argparse.Namespace) -> int:
 def cmd_submit(_args: argparse.Namespace) -> int:
   done = _completed_tasks(_load_manifest())
   print("=== KAGGLE STAGE 1 SUBMISSION CARD ===")
-  print("Title:          APEX-HERMES v10.0: Contract-Enforced, Solver-Augmented & Pareto-Gated Agent for PLE")
+  print("Title:          APEX-HERMES v11.0: Metadata-Indexed, Solver-Augmented & Pareto-Optimized Agent for PLE")
   print("Subtitle:       Zero-token revision-authority graphs, deep XLSX/CSV/DXF/IFC pre-scans, 3D A*/Halton/MILP/FunSearch solvers, stdout firewall & Gate-Triggered Red-Team.")
   print(f"GitHub URL:     https://github.com/{_gh_repo()}")
   print(f"Commit SHA:     {_head_sha()}")

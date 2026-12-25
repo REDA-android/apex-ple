@@ -40,12 +40,6 @@
       "status": "ok",
       "files": 1
     },
-    "data-hall-mep-routing-offset": {
-      "id": "data-hall-mep-routing-offset",
-      "score": 0.0,
-      "status": "ok",
-      "files": 1
-    },
     "fire-solve-convergence": {
       "id": "fire-solve-convergence",
       "score": 0.364341,
@@ -153,6 +147,12 @@
       "score": 0.313433,
       "status": "ok",
       "files": 218
+    },
+    "data-hall-mep-routing-offset": {
+      "id": "data-hall-mep-routing-offset",
+      "score": 0.0,
+      "status": "ok",
+      "files": 1
     }
   }
 }
