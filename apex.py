@@ -161,7 +161,7 @@ def cmd_status(_args: argparse.Namespace) -> int:
   scores = [float((tasks_map.get(t) or {}).get("reward", 0.0) or 0.0) for t in DEV_TASKS_29]
   mean_29 = sum(scores) / len(DEV_TASKS_29)
 
-  print(f"APEX-HERMES v11.0 Unified CLI | Repo: {_gh_repo()} | HEAD: {_head_sha()}")
+  print(f"APEX-HERMES v11.1 Unified CLI | Repo: {_gh_repo()} | HEAD: {_head_sha()}")
   print(f"Artifacts Coverage: {len(done)}/{len(DEV_TASKS_29)} tasks | 29-Task Mean: {mean_29:.4f}")
   for disc, tlist in DISCIPLINE_TASKS.items():
     d_done = sum(1 for t in tlist if t in done)
@@ -557,7 +557,7 @@ def cmd_diag(_args: argparse.Namespace) -> int:
   manifest = _load_manifest()
   tasks_map = manifest.get("tasks", {})
   arts = {p.name for p in (REPO_DIR / "artifacts").iterdir() if p.is_dir()} if (REPO_DIR / "artifacts").is_dir() else set()
-  print(f"=== APEX-HERMES v11.0 — 29-TASK DIAGNOSTIC TABLE ===")
+  print(f"=== APEX-HERMES v11.1 — 29-TASK DIAGNOSTIC TABLE ===")
   for disc, tlist in DISCIPLINE_TASKS.items():
     print(f"\n[{disc}]")
     for t in tlist:
@@ -588,7 +588,7 @@ def cmd_diag(_args: argparse.Namespace) -> int:
 def cmd_submit(_args: argparse.Namespace) -> int:
   done = _completed_tasks(_load_manifest())
   print("=== KAGGLE STAGE 1 SUBMISSION CARD ===")
-  print("Title:          APEX-HERMES v11.0: Metadata-Indexed, Solver-Augmented & Pareto-Optimized Agent for PLE")
+  print("Title:          APEX-HERMES v11.1: Metadata-Indexed, Solver-Augmented & Pareto-Optimized Agent for PLE")
   print("Subtitle:       Zero-token revision-authority graphs, deep XLSX/CSV/DXF/IFC pre-scans, 3D A*/Halton/MILP/FunSearch solvers, stdout firewall & Gate-Triggered Red-Team.")
   print(f"GitHub URL:     https://github.com/{_gh_repo()}")
   print(f"Commit SHA:     {_head_sha()}")
