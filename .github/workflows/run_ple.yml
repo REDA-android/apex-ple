@@ -1,4 +1,4 @@
-name: Run PLE Dev Tasks (v11.1)
+name: Run PLE Dev Tasks (v12.0)
 
 on:
   workflow_dispatch:
@@ -191,7 +191,7 @@ jobs:
               git config user.name "github-actions[bot]"
               git config user.email "github-actions[bot]@users.noreply.github.com"
               git add artifacts submission.yaml
-              git diff --staged --quiet || (git commit -m "Update verified PLE dev-set artifacts (v11.1)" && git pull --rebase origin main && git push)
+              git diff --staged --quiet || (git commit -m "Update verified PLE dev-set artifacts (v12.0)" && git pull --rebase origin main && git push)
             else
               echo "Skipping artifacts commit: kit artifacts reported unusable/empty artifacts."
             fi

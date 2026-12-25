@@ -374,3 +374,134 @@ def solve_milp_exact(
   except Exception as exc:
     return {"ok": False, "obj": None, "x": [], "status": f"milp unavailable: {exc}"}
 
+
+# Pure-Python stdlib replacements for missing pint / shapely / duckdb in task containers
+_UNIT_FACTORS: dict[str, tuple[str, float]] = {
+    # length -> m
+    "mm": ("L", 1e-3), "cm": ("L", 1e-2), "m": ("L", 1.0), "km": ("L", 1e3),
+    "in": ("L", 0.0254), "ft": ("L", 0.3048), "yd": ("L", 0.9144), "mi": ("L", 1609.344),
+    # area -> m2
+    "mm2": ("A", 1e-6), "cm2": ("A", 1e-4), "m2": ("A", 1.0),
+    "in2": ("A", 6.4516e-4), "ft2": ("A", 0.09290304), "acre": ("A", 4046.8564224),
+    # volume -> m3
+    "l": ("V", 1e-3), "m3": ("V", 1.0), "gal": ("V", 0.003785411784),
+    "ft3": ("V", 0.028316846592), "in3": ("V", 1.6387064e-5),
+    # mass -> kg
+    "kg": ("M", 1.0), "lb": ("M", 0.45359237), "ton_us": ("M", 907.18474),
+    # force -> N
+    "n": ("F", 1.0), "kn": ("F", 1e3), "lbf": ("F", 4.4482216152605), "kip": ("F", 4448.2216152605),
+    # pressure/stress -> Pa
+    "pa": ("P", 1.0), "kpa": ("P", 1e3), "mpa": ("P", 1e6), "bar": ("P", 1e5),
+    "psi": ("P", 6894.757293168), "psf": ("P", 47.8802589803), "ksi": ("P", 6894757.293168),
+    # power/heat -> W
+    "w": ("PW", 1.0), "kw": ("PW", 1e3), "mw": ("PW", 1e6), "hp": ("PW", 745.699871582),
+    "btu/hr": ("PW", 0.293071070172), "ton_ref": ("PW", 3516.85284207),
+    # volumetric flow -> m3/s
+    "m3/s": ("Q", 1.0), "l/s": ("Q", 1e-3), "gpm": ("Q", 6.30901964e-5), "cfm": ("Q", 4.719474432e-4),
+}
+
+
+def convert_unit(value: float, from_unit: str, to_unit: str) -> float:
+  """Stdlib dimensional unit converter (replaces missing `pint` inside task containers)."""
+  fu = from_unit.strip().lower().replace("^", "")
+  tu = to_unit.strip().lower().replace("^", "")
+  if fu == tu:
+    return float(value)
+  # Temperature affine conversions
+  temps = {"c", "degc", "f", "degf", "k"}
+  if fu in temps and tu in temps:
+    fn = fu.replace("deg", "")
+    tn = tu.replace("deg", "")
+    k = value + 273.15 if fn == "c" else ((value - 32.0) * 5.0 / 9.0 + 273.15 if fn == "f" else value)
+    if tn == "k":
+      return float(k)
+    return float(k - 273.15 if tn == "c" else (k - 273.15) * 9.0 / 5.0 + 32.0)
+  if fu not in _UNIT_FACTORS or tu not in _UNIT_FACTORS:
+    raise ValueError(f"Unsupported unit conversion: {from_unit!r} -> {to_unit!r}")
+  d1, f1 = _UNIT_FACTORS[fu]
+  d2, f2 = _UNIT_FACTORS[tu]
+  if d1 != d2:
+    raise ValueError(f"Incompatible dimensions: {from_unit!r} ({d1}) vs {to_unit!r} ({d2})")
+  return float(value) * f1 / f2
+
+
+def polygon_area_2d(pts: list[tuple[float, float]]) -> float:
+  """Shoelace polygon area (unsigned, stdlib replacement for `shapely.Polygon.area`)."""
+  n = len(pts)
+  if n < 3:
+    return 0.0
+  s = 0.0
+  for i in range(n):
+    x1, y1 = pts[i]
+    x2, y2 = pts[(i + 1) % n]
+    s += x1 * y2 - x2 * y1
+  return abs(s) * 0.5
+
+
+def point_in_polygon_2d(pt: tuple[float, float], pts: list[tuple[float, float]]) -> bool:
+  """Ray-casting point-in-polygon check (stdlib replacement for `shapely.contains`)."""
+  x, y = pt
+  inside = False
+  n = len(pts)
+  for i in range(n):
+    x1, y1 = pts[i]
+    x2, y2 = pts[(i + 1) % n]
+    if ((y1 > y) != (y2 > y)) and (x < (x2 - x1) * (y - y1) / ((y2 - y1) or 1e-18) + x1):
+      inside = not inside
+  return inside
+
+
+def aabb_overlap_mm(
+    box_a: tuple[float, float, float, float, float, float],
+    box_b: tuple[float, float, float, float, float, float],
+    tol: float = 2.0,
+) -> dict[str, Any]:
+  """Exact 3D AABB overlap check (min_x,min_y,min_z,max_x,max_y,max_z)."""
+  ox = min(box_a[3], box_b[3]) - max(box_a[0], box_b[0])
+  oy = min(box_a[4], box_b[4]) - max(box_a[1], box_b[1])
+  oz = min(box_a[5], box_b[5]) - max(box_a[2], box_b[2])
+  clash = (ox > tol) and (oy > tol) and (oz > tol)
+  return {"clash": clash, "dx": max(0.0, ox), "dy": max(0.0, oy), "dz": max(0.0, oz)}
+
+
+def steel_aisc_query(
+    csv_path: str = "/tmp/aisc-shapes.csv",
+    family: str = "W",
+    min_zx: float | None = None,
+    min_ix: float | None = None,
+    max_weight: float | None = None,
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+  """Stdlib AISC steel shapes filter sorted by ascending weight W (no duckdb/pandas needed)."""
+  import csv
+  rows: list[dict[str, Any]] = []
+  def _num(v: Any) -> float | None:
+    try:
+      return float(str(v).strip())
+    except (ValueError, TypeError):
+      return None
+  with open(csv_path, "r", encoding="utf-8-sig", errors="replace") as fh:
+    for r in csv.DictReader(fh):
+      t = (r.get("Type") or "").strip().upper()
+      if family and t != family.upper():
+        continue
+      w = _num(r.get("W"))
+      zx = _num(r.get("Zx"))
+      ix = _num(r.get("Ix"))
+      if w is None:
+        continue
+      if min_zx is not None and (zx is None or zx < min_zx):
+        continue
+      if min_ix is not None and (ix is None or ix < min_ix):
+        continue
+      if max_weight is not None and w > max_weight:
+        continue
+      rows.append({
+          "label": (r.get("AISC_Manual_Label") or "").strip(),
+          "W": w, "A": _num(r.get("A")), "d": _num(r.get("d")),
+          "Ix": ix, "Sx": _num(r.get("Sx")), "Zx": zx, "ry": _num(r.get("ry")),
+      })
+  rows.sort(key=lambda x: x["W"])
+  return rows[:limit]
+
+

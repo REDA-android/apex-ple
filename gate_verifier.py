@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Zero-Token Deterministic Pre-Finish Gate Suite for APEX-HERMES v11.0.
+"""Zero-Token Deterministic Pre-Finish Gate Suite for APEX-HERMES v12.0.
 
 Stdlib-only verifier module that audits deliverable integrity, Excel formula
 errors, NaN/Inf/broken-numeric leaks, unresolved placeholders, IFC4 structural
@@ -932,38 +932,38 @@ def detect_discipline_skill(instruction: str, deep_map_text: str = "") -> tuple[
   templates = {
       "MEP_ROUTING": (
           "[MICRO-SKILL: MEP / 3D ROUTING]\n"
-          "- Never guess 3D (x,y,z) coordinates in prose. Use `route_mep_3d_grid()` and `check_3d_clearance()` from `/tmp/_apex_toolbox.py`.\n"
-          "- Validate zero clashes (`ok: True`), clearance margin, and IFC4 GlobalId uniqueness (`audit_ifc_inventory`) before saving.\n"
-          "- Check `DELIVERABLE_CONTRACT.md` for exact output filename (`solution.py`, `model.ifc`, or `submission.zip`).\n"
+          "- Never guess 3D (x,y,z) coordinates in prose. Use `route_mep_3d_grid()`, `check_3d_clearance()`, and `aabb_overlap_mm()` from `/tmp/_apex_toolbox.py`.\n"
+          "- IFC4 API safety: pass tuples/lists of entity instances to `RelatedObjects` (never a single instance); never assign derived attributes; verify `audit_ifc_inventory()` GlobalId uniqueness.\n"
+          "- Check `DELIVERABLE_CONTRACT.md` for exact output filename (`solution.py`, `model.ifc`, or `submission.zip`) and test `python3 output/solution.py` headlessly.\n"
       ),
       "STRUCTURAL": (
           "[MICRO-SKILL: STRUCTURAL / AISC]\n"
           "- Enforce G=1 hard gates FIRST (D/C <= 0.9985 to absorb floating-point rounding), then optimize weight/cost (O').\n"
-          "- Query `/opt/harness/data/aisc-shapes.csv` via `duckdb` (if present) sorted by ascending weight W for discrete zoning.\n"
-          "- Verify 2D coverage with `check_rect_coverage()` and recalculate all `.xlsx` formulas via LibreOffice headless.\n"
+          "- If `/tmp/aisc-shapes.csv` is present, use `steel_aisc_query()` from `/tmp/_apex_toolbox.py` sorted by ascending weight W.\n"
+          "- Verify 2D coverage with `check_rect_coverage()`, units via `convert_unit()`, and recalculate `.xlsx` via LibreOffice headless.\n"
       ),
       "ELECTRICAL": (
           "[MICRO-SKILL: ELECTRICAL / POWER]\n"
-          "- Verify unit homogeneity (`kW` vs `kVA`, `A`, `V`, `ohm/km`) with `pint` before computing.\n"
-          "- Use `voltage_drop_3ph()` from `/tmp/_apex_toolbox.py` or `pandapower` to verify voltage drop, ampacity & source balance.\n"
+          "- Verify unit homogeneity (`kW` vs `kVA`, `A`, `V`, `ohm/km`) with `convert_unit()` (stdlib) or `pint` if listed in `TASK_ENV`.\n"
+          "- Use `voltage_drop_3ph()` from `/tmp/_apex_toolbox.py` (or `pandapower` if in `TASK_ENV`) to check VD, ampacity & source balance.\n"
           "- Cross-check all numbers between `.xlsx`/`.docx` deliverables and `final_message.md` before finishing.\n"
       ),
       "CIVIL_SITE": (
           "[MICRO-SKILL: CIVIL / GEOTECH / SITE]\n"
-          "- Use `cut_fill_balance()` from `/tmp/_apex_toolbox.py` for equilibrium pad elevation and `shapely`/`ezdxf` for closed polygons.\n"
+          "- Use `cut_fill_balance()`, `polygon_area_2d()`, and `point_in_polygon_2d()` from `/tmp/_apex_toolbox.py` (stdlib, works even without `shapely`).\n"
           "- Verify governing revision overrides (`AHJ_Letter > Addendum > RFI`) and avoid superseded drawings.\n"
           "- Ensure IFC4/DXF deliverables pass `gate_verifier.py` with zero corrupt headers or duplicate GlobalIds.\n"
       ),
       "MECHANICAL_THERMAL": (
           "[MICRO-SKILL: MECHANICAL / THERMAL / CFD]\n"
-          "- Verify unit homogeneity (`BTU/hr` vs `kW`, `gpm` vs `m^3/s`, `psi` vs `kPa`, `C` vs `K`) with `pint`/`CoolProp`/`fluids`.\n"
+          "- Verify unit homogeneity (`BTU/hr` vs `kW`, `gpm` vs `m3/s`, `psi` vs `kPa`, `C` vs `K`) with `convert_unit()` from `/tmp/_apex_toolbox.py`.\n"
           "- Check `verify_conservation_balance()` (mass/energy/flow) and `mc_sensitivity_check()` (±1% ambient/boundary shift).\n"
           "- For memos/reports, cite governing criteria & QA bands numerically matching the computed script output.\n"
       ),
       "GENERAL": (
           "[MICRO-SKILL: GENERAL ENGINEERING]\n"
           "- Follow `SINGLE_SOURCE_OF_TRUTH.md`, `WORKSPACE_MAP.md`, and `DELIVERABLE_CONTRACT.md`.\n"
-          "- Run all calculations in Python, cache `.xlsx` formulas via LibreOffice headless, and verify zero TBD/NaN leaks.\n"
+          "- Run all calculations in Python (`TASK_ENV` lists installed libs), cache `.xlsx` formulas via LibreOffice headless, and verify zero TBD/NaN leaks.\n"
       ),
   }
   return best_disc, templates[best_disc]

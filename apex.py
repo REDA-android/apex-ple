@@ -161,7 +161,7 @@ def cmd_status(_args: argparse.Namespace) -> int:
   scores = [float((tasks_map.get(t) or {}).get("reward", 0.0) or 0.0) for t in DEV_TASKS_29]
   mean_29 = sum(scores) / len(DEV_TASKS_29)
 
-  print(f"APEX-HERMES v11.1 Unified CLI | Repo: {_gh_repo()} | HEAD: {_head_sha()}")
+  print(f"APEX-HERMES v12.0 Unified CLI | Repo: {_gh_repo()} | HEAD: {_head_sha()}")
   print(f"Artifacts Coverage: {len(done)}/{len(DEV_TASKS_29)} tasks | 29-Task Mean: {mean_29:.4f}")
   for disc, tlist in DISCIPLINE_TASKS.items():
     d_done = sum(1 for t in tlist if t in done)
@@ -392,7 +392,35 @@ def _run_unit_self_tests() -> tuple[bool, str]:
     if d_mep != "MEP_ROUTING":
       return False, f"detect_discipline_skill misrouted MEP task as {d_mep}"
 
-  return True, "v11.1 suite (revgraph+deep_scan+metadb+contract+abs_ckpt+py_syntax+micro-skill-wb+3D-A*+cut_fill+conservation+MC+halton+FunSearch+dedup+firewall+serve-scripts)"
+    # v12.0 tests: stdlib unit converter, 2D polygon ops, 3D AABB overlap, AISC CSV query, env probe
+    if abs(et.convert_unit(1.0, "ft", "mm") - 304.8) > 1e-6:
+      return False, "convert_unit ft->mm failed"
+    if abs(et.convert_unit(100.0, "C", "F") - 212.0) > 1e-6:
+      return False, "convert_unit C->F failed"
+    if abs(et.convert_unit(1.0, "psi", "kPa") - 6.894757293168) > 1e-4:
+      return False, "convert_unit psi->kPa failed"
+    sq = [(0.0, 0.0), (10.0, 0.0), (10.0, 5.0), (0.0, 5.0)]
+    if abs(et.polygon_area_2d(sq) - 50.0) > 1e-6 or not et.point_in_polygon_2d((5.0, 2.0), sq) or et.point_in_polygon_2d((20.0, 2.0), sq):
+      return False, "polygon_area_2d / point_in_polygon_2d failed"
+    ov = et.aabb_overlap_mm((0, 0, 0, 100, 100, 100), (90, 0, 0, 200, 100, 100), tol=2.0)
+    if not ov["clash"] or abs(ov["dx"] - 10.0) > 1e-6:
+      return False, f"aabb_overlap_mm failed: {ov}"
+    aisc_p = root / "aisc.csv"
+    aisc_p.write_text("Type,AISC_Manual_Label,W,A,d,Ix,Sx,Zx,ry\nW,W16X31,31,9.13,15.9,375,47.2,54.0,1.17\nW,W14X22,22,6.49,13.7,199,29.0,33.2,1.04\n", encoding="utf-8")
+    q_res = et.steel_aisc_query(str(aisc_p), family="W", min_zx=30.0)
+    if not q_res or q_res[0]["label"] != "W14X22":
+      return False, f"steel_aisc_query failed: {q_res}"
+    env_mod: dict[str, Any] = {}
+    for node in _ast.parse(s_src).body:
+      if isinstance(node, _ast.FunctionDef) and node.name == "_build_env_probe_py":
+        exec(compile(_ast.Module([node], type_ignores=[]), "<serve._build_env_probe_py>", "exec"), env_mod)
+    probe_code = env_mod["_build_env_probe_py"]()
+    compile(probe_code, "<env_probe>", "exec")
+    r_env = _run([sys.executable, "-c", probe_code])
+    if r_env.returncode != 0 or "TASK_ENV:" not in r_env.stdout:
+      return False, f"_build_env_probe_py failed: {r_env.stderr or r_env.stdout}"
+
+  return True, "v12.0 suite (revgraph+deep_scan+metadb+env_probe+contract+abs_ckpt+py_syntax+micro-skill-wb+convert_unit+poly2d+aabb+aisc+3D-A*+cut_fill+conservation+MC+halton+FunSearch+dedup+firewall+serve-scripts)"
 
 
 def cmd_check(_args: argparse.Namespace) -> int:
@@ -557,7 +585,7 @@ def cmd_diag(_args: argparse.Namespace) -> int:
   manifest = _load_manifest()
   tasks_map = manifest.get("tasks", {})
   arts = {p.name for p in (REPO_DIR / "artifacts").iterdir() if p.is_dir()} if (REPO_DIR / "artifacts").is_dir() else set()
-  print(f"=== APEX-HERMES v11.1 — 29-TASK DIAGNOSTIC TABLE ===")
+  print(f"=== APEX-HERMES v12.0 — 29-TASK DIAGNOSTIC TABLE ===")
   for disc, tlist in DISCIPLINE_TASKS.items():
     print(f"\n[{disc}]")
     for t in tlist:
@@ -588,7 +616,7 @@ def cmd_diag(_args: argparse.Namespace) -> int:
 def cmd_submit(_args: argparse.Namespace) -> int:
   done = _completed_tasks(_load_manifest())
   print("=== KAGGLE STAGE 1 SUBMISSION CARD ===")
-  print("Title:          APEX-HERMES v11.1: Metadata-Indexed, Solver-Augmented & Pareto-Optimized Agent for PLE")
+  print("Title:          APEX-HERMES v12.0: Metadata-Indexed, Solver-Augmented & Pareto-Optimized Agent for PLE")
   print("Subtitle:       Zero-token revision-authority graphs, deep XLSX/CSV/DXF/IFC pre-scans, 3D A*/Halton/MILP/FunSearch solvers, stdout firewall & Gate-Triggered Red-Team.")
   print(f"GitHub URL:     https://github.com/{_gh_repo()}")
   print(f"Commit SHA:     {_head_sha()}")

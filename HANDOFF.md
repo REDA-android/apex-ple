@@ -1,12 +1,13 @@
-# HANDOFF — APEX-HERMES v11.0 (Kaggle PLE Competition)
+# HANDOFF — APEX-HERMES v12.0 (Kaggle PLE Competition)
 
 **Last Updated:** 2026-12-25 (Morocco)  
 **Target Stage 2 Model:** `google-cloud/gemini-4-neon` (`REASONING_EFFORT: "high"`, `MAX_OUTPUT_TOKENS: "65536"`, `APEX_ENABLE_REDTEAM: "1"`)  
 **Deadline:** **January 5, 2027**
 
 ## Status Snapshot
+- **v12.0 Task-Container Reality Fix:** 29-task trajectory audit uncovered 22 `exit_code=127` `/opt/harness/venv/bin/python` / missing-lib errors + 346 Python tracebacks. Removed ~240 MiB unreachable venv bloat from `submission.yaml`, added `_build_env_probe_py()` (`TASK_ENV`), stdlib helpers (`convert_unit`, `polygon_area_2d`, `point_in_polygon_2d`, `aabb_overlap_mm`, `steel_aisc_query`), `/tmp/aisc-shapes.csv` copy for Structural tasks, and IFC4 `RelatedObjects` tuple rule.
 - **v10.0 CI Proof (`51800484502`):** `success` (`APEX_MICRO_SKILL`, `APEX_GATE_PASS files=4`, `APEX_CKPT_SAVED files=4`, `REPETITION_LOOP` -> `OK`, `kit check` + `kit artifacts` PASS). Telemetry: `758` reqs, `55.87M` in (`97.86%` cached), `405k` out (`$17.88` est. at Neon pricing `$3/$0.15/$15`).
-- **v11.0 Upgrades (research-backed):**
+- **v11.0/v11.1 Upgrades (research-backed):**
   - `submission.yaml`: `MAX_OUTPUT_TOKENS: "65536"` (official Gemini 4 Neon cap).
   - `gate_verifier.py`: `build_metadata_db` (`WORKSPACE_INDEX.sqlite`, `arXiv:2611.12122v1`) + `check_py_syntax` (`.py` & `.zip` audits).
   - `task_env/__init__.py`: `_dedup_stdout` cross-output exact-line dedup (skips direct file reads) + 12 KB firewall.

@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Zero-Dependency Evolutionary & Grid Optimizer Helper for APEX-HERMES v10.0.
+"""Zero-Dependency Evolutionary & Grid Optimizer Helper for APEX-HERMES v12.0.
 
 Inspired by AlphaEvolve, FunSearch, and MoMoA Researcher's standardized
 Optimizer + append-only Research Logger: evaluates discrete/zoned engineering

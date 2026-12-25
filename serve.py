@@ -244,12 +244,12 @@ CKPT_DIR = "/tmp/_apex_checkpoint"
 
 APEX_PROTOCOL = """
 ---
-[APEX-HERMES v11.0 ENGINEERING PROTOCOL — STATIC PREFIX]
-1. **Single Source of Truth, SQLite Index & Contract (`/tmp/memory/`)**: Start by checking `SINGLE_SOURCE_OF_TRUTH.md`, `WORKSPACE_MAP.md`, `DELIVERABLE_CONTRACT.md`, and `MICRO_SKILL.md`. Use `/tmp/memory/WORKSPACE_INDEX.sqlite` (`files` & `entries` tables) via one Python/SQLite query instead of repeated `ls`/`find`/`grep` turns. Enforce `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary` (latest date wins). NEVER use `SUPERSEDED` revisions.
-2. **Batch Independent Calls & Keep Context Lean**: Issue independent file reads, queries, and checks together in one turn (or inside one Python script) to cut turns and quadratic cache-read cost. Never dump raw `.ifc`, `.dxf`, or huge `.csv` files into `stdout`; filter in Python/SQL.
-3. **Executable Physics & Offline Solvers (`/opt/harness/venv/bin/python` + `/tmp/_apex_toolbox.py`)**: Never do mental arithmetic. Use `/tmp/_apex_toolbox.py` (`route_mep_3d_grid`, `cut_fill_balance`, `check_rect_coverage`, `check_3d_clearance`, `voltage_drop_3ph`, `darcy_weisbach_dp`, `audit_ifc_inventory`, `verify_conservation_balance`, `mc_sensitivity_check`, `solve_milp_exact`) and `/opt/harness/venv/bin/python` (`ortools`, `pint`, `shapely`, `trimesh`, `ezdxf`, `duckdb`, `pymupdf`/`fitz`, `CoolProp`, `fluids`, `pandapower`, `sympy`; AISC table at `/opt/harness/data/aisc-shapes.csv` if present).
-4. **Hard Gates First (`G=1`), Then Exact MILP / Halton / FunSearch (`O'`)**: Never guess dimensions by hand. Use `solve_milp_exact`/`ortools`, `halton_optimize(margin>=0.005)`, `evolve_priority_fn`, or `grid_search`/`evolve_discrete` to minimize cost while keeping `G=1`, then check `mc_sensitivity_check` (±1%).
-5. **Test-First Shadow Grader (`/tmp/_apex_spvt.py`) & P.E. Stamped Dossier**: Write and execute `/tmp/_apex_spvt.py` verifying (a) every exact path/filename in `DELIVERABLE_CONTRACT.md`, (b) all governing code inequalities with `>=0.5%` margin, (c) `verify_conservation_balance`, and (d) `compute_cost()`. For memos/reports (`.md`, `.docx`, `.pdf`), cover 6 blocks: governing vs. superseded revisions, code clauses, Python-matched numbers, D/C margins, cost optimality vs. rejected options, and clear disposition. Recalculate `.xlsx` via `libreoffice --headless --convert-to xlsx`, ensure `.py` deliverables pass `py_compile` (`chmod 644`), and confirm deliverables on disk (`ls -l`).
+[APEX-HERMES v12.0 ENGINEERING PROTOCOL — STATIC PREFIX]
+1. **Single Source of Truth, SQLite Index & Contract (`/tmp/memory/`)**: Check `SINGLE_SOURCE_OF_TRUTH.md`, `WORKSPACE_MAP.md`, `DELIVERABLE_CONTRACT.md`, `MICRO_SKILL.md`, and `TASK_ENV` FIRST. Query `/tmp/memory/WORKSPACE_INDEX.sqlite` in one call instead of repeated `ls`/`find`/`grep` turns, e.g. `python3 -c "import sqlite3; c=sqlite3.connect('/tmp/memory/WORKSPACE_INDEX.sqlite'); print(c.execute('SELECT path,authority_tier FROM files ORDER BY auth_rank DESC').fetchall()[:40])"`. Enforce `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary` (latest date wins). NEVER use `SUPERSEDED` revisions.
+2. **Batch Calls & Prevent Python Bugs**: Read/check independent items together in one script to cut turns and cache-read cost. Never dump raw `.ifc`, `.dxf`, or huge `.csv` to `stdout`. Use ONLY libraries listed as installed in `TASK_ENV` (never call `/opt/harness/venv/bin/python`). Always write complete scripts cleanly (avoid heredoc `EOF` / partial micro-patch loops) and run `python3 -m py_compile` before executing.
+3. **Stdlib Engineering Toolbox (`/tmp/_apex_toolbox.py`)**: Available in EVERY container with zero extra installs: `convert_unit`, `polygon_area_2d`, `point_in_polygon_2d`, `aabb_overlap_mm`, `steel_aisc_query` (`/tmp/aisc-shapes.csv` on Structural tasks), `route_mep_3d_grid`, `cut_fill_balance`, `check_rect_coverage`, `check_3d_clearance`, `voltage_drop_3ph`, `darcy_weisbach_dp`, `audit_ifc_inventory`, `verify_conservation_balance`, `mc_sensitivity_check`, and `solve_milp_exact` (when `scipy` is installed).
+4. **Hard Gates First (`G=1`), Then Cost Optimization (`O'`) (`/tmp/_apex_opt_helper.py`)**: Never guess numeric sizes by hand. Satisfy every code constraint with `>=0.5%` margin first, then run `halton_optimize(margin>=0.005)`, `evolve_priority_fn`, `grid_search`, or `evolve_discrete` to minimize cost/weight, and verify robustness with `mc_sensitivity_check` (±1%).
+5. **Test-First Shadow Grader (`/tmp/_apex_spvt.py`) & P.E. Stamped Dossier**: Write and execute `/tmp/_apex_spvt.py` verifying (a) every exact path/filename in `DELIVERABLE_CONTRACT.md`, (b) all governing inequalities (`>=0.5%` margin), (c) `verify_conservation_balance`, and (d) `compute_cost()`. For memos/reports (`.md`, `.docx`, `.pdf`), cover 6 blocks: governing vs. superseded revisions, code clauses, Python-matched numbers, D/C margins, cost optimality vs. rejected options, and clear disposition. Recalculate `.xlsx` via `libreoffice --headless --convert-to xlsx` (when in `TASK_ENV`), ensure `.py` deliverables pass `py_compile` (`chmod 644`), and confirm on disk (`ls -l`).
 """
 
 
@@ -260,6 +260,17 @@ def _expects_file_deliverables(instruction: str) -> bool:
       "deliverable", "workbook", "spreadsheet", "save to", "write to",
   )
   return any(m in low for m in markers)
+
+
+def _build_env_probe_py() -> str:
+  return "\n".join([
+      "import importlib.util, shutil, sys",
+      "mods = ['numpy','scipy','pandas','openpyxl','docx','ifcopenshell','ezdxf','shapely','pint','PIL','fitz','pypdf','matplotlib','cv2','ortools','duckdb','sympy','CoolProp','fluids','pandapower','trimesh']",
+      "ok = [m for m in mods if importlib.util.find_spec(m) is not None]",
+      "miss = [m for m in mods if importlib.util.find_spec(m) is None]",
+      "tools = [t for t in ('libreoffice','soffice','pdftotext','rg','sqlite3','ffmpeg','tesseract') if shutil.which(t)]",
+      "print(f'TASK_ENV: py={sys.version.split()[0]} | ok={ok} | miss={miss} | tools={tools}')",
+  ])
 
 
 def _build_snap_py(workdir: str) -> str:
@@ -365,11 +376,17 @@ async def _preindex_and_init_gate(
           f"python3 /tmp/_apex_gate.py metadb {shlex.quote(session.workdir)} /tmp/memory/WORKSPACE_INDEX.sqlite",
           timeout_sec=45,
       )
+      env_res = await session.exec(
+          f"python3 -c {shlex.quote(_build_env_probe_py())}",
+          timeout_sec=15,
+      )
       await session.exec(
           "mkdir -p /tmp/memory && test -f /tmp/memory/DASHBOARD.md || printf '# Engineering Dashboard\\n\\n- Governing Authority Overrides:\\n- Candidate Strategies (Uniform vs Zoned):\\n- Unit Basis:\\n- Deliverable Paths:\\n- Optimization (O\\x27) Notes:\\n' > /tmp/memory/DASHBOARD.md",
           timeout_sec=10,
       )
       notes = []
+      if env_res.get("exit_code") == 0 and env_res.get("output"):
+        notes.append(env_res["output"].strip())
       if rev_res.get("exit_code") == 0 and rev_res.get("output"):
         notes.append(rev_res["output"].strip())
       if deep_res.get("exit_code") == 0 and deep_res.get("output"):
@@ -396,6 +413,10 @@ async def _preindex_and_init_gate(
         disc, micro_skill = _gv_local.detect_discipline_skill(
             session.instruction, "\n".join(notes)
         )
+        aisc_src = pathlib.Path("/opt/harness/data/aisc-shapes.csv")
+        if disc == "STRUCTURAL" and aisc_src.is_file():
+          await session.write_file("/tmp/aisc-shapes.csv", aisc_src.read_text(encoding="utf-8", errors="replace"))
+          notes.append("AISC_CSV: copied to /tmp/aisc-shapes.csv (use steel_aisc_query())")
         await session.write_file("/tmp/memory/MICRO_SKILL.md", micro_skill)
         await session.log(
             f"APEX_MICRO_SKILL discipline={disc} contract={len(contract_files)} required={len(required_outputs)}"
@@ -542,7 +563,7 @@ class Events:
 
 
 async def solve(session: taskbridge.Session) -> str:
-  """Runs Hermes with APEX v10.0 pre-indexing, contract/solver protocol, and Zero-Token Gate repair."""
+  """Runs Hermes with APEX v12.0 pre-indexing, TASK_ENV probe, stdlib helpers, contract/solver protocol, and Zero-Token Gate repair."""
   baseline_json, index_note, required_outputs = await _preindex_and_init_gate(session)
   total_in = 0
   total_out = 0
