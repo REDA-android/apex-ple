@@ -158,6 +158,16 @@ def _dedup_stdout(output: str, min_line_len: int = 56) -> str:
   return "\n".join(out_lines) + f"\n[APEX DEDUP: {dups} repeated line(s) from earlier outputs omitted]"
 
 
+def _is_direct_read_cmd(command: str) -> bool:
+  """Detects direct file reads even after Hermes's `source ...; export ...` preamble."""
+  for raw in (command or "").splitlines():
+    ln = raw.strip()
+    if not ln or ln.startswith(("#", "source /tmp/hermes-snap-", "export ", "set ", "cd ")):
+      continue
+    return any(ln.startswith(p) for p in ("cat ", "sed -n", "nl ", "head ", "tail "))
+  return False
+
+
 def _run_truncate_disabled() -> bool:
   return os.environ.get("APEX_DISABLE_STDOUT_FIREWALL", "0").lower() in ("1", "true", "yes")
 
@@ -231,10 +241,7 @@ def _run(
           "exec", {"command": f"rm -f {out} {inp} {src}", "timeout_sec": 30}, 90
       )
     if not _run_truncate_disabled():
-      cmd_l = command.lstrip()
-      is_direct_read = any(
-          cmd_l.startswith(p) for p in ("cat ", "sed -n", "nl ", "head ", "tail ")
-      )
+      is_direct_read = _is_direct_read_cmd(command)
       output = _truncate_stdout(output if is_direct_read else _dedup_stdout(output))
     return output, int(result.get("exit_code", 1))
   # a relay failure goes back to the model as the command's output

@@ -419,8 +419,19 @@ def _run_unit_self_tests() -> tuple[bool, str]:
     r_env = _run([sys.executable, "-c", probe_code])
     if r_env.returncode != 0 or "TASK_ENV:" not in r_env.stdout:
       return False, f"_build_env_probe_py failed: {r_env.stderr or r_env.stdout}"
+    # Verify _is_direct_read_cmd skips Hermes preamble lines
+    te_src = (REPO_DIR / "task_env" / "__init__.py").read_text(encoding="utf-8")
+    te_mod: dict[str, Any] = {}
+    for node in _ast.parse(te_src).body:
+      if isinstance(node, _ast.FunctionDef) and node.name == "_is_direct_read_cmd":
+        exec(compile(_ast.Module([node], type_ignores=[]), "<task_env._is_direct_read_cmd>", "exec"), te_mod)
+    _idr = te_mod["_is_direct_read_cmd"]
+    wrapped_cat = "source /tmp/hermes-snap-abc.sh >/dev/null 2>&1 || true\nexport GIT_PAGER=\"cat\"\ncat foo.py"
+    wrapped_py = "source /tmp/hermes-snap-abc.sh >/dev/null 2>&1 || true\nexport GIT_PAGER=\"cat\"\npython3 solve.py"
+    if not _idr(wrapped_cat) or _idr(wrapped_py):
+      return False, "_is_direct_read_cmd preamble check failed"
 
-  return True, "v12.0 suite (revgraph+deep_scan+metadb+env_probe+contract+abs_ckpt+py_syntax+micro-skill-wb+convert_unit+poly2d+aabb+aisc+3D-A*+cut_fill+conservation+MC+halton+FunSearch+dedup+firewall+serve-scripts)"
+  return True, "v12.0 suite (revgraph+deep_scan+metadb+env_probe+contract+abs_ckpt+py_syntax+micro-skill-wb+convert_unit+poly2d+aabb+aisc+3D-A*+cut_fill+conservation+MC+halton+FunSearch+dedup+direct_read+firewall+serve-scripts)"
 
 
 def cmd_check(_args: argparse.Namespace) -> int:
