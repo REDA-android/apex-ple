@@ -1,36 +1,37 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-12-23T22:48:41Z",
+  "created": "2026-12-25T16:31:22Z",
   "harness": {
     "name": "apex-hermes",
     "model_api": "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b",
-    "tree": "f41797010f5855d43f9a4a95db732b1b8049e196b61703592c60c693a3470e23",
+    "tree": "5ce318882e011d07430c232559bc09991747bd0ad7a9fd1108ef3f73bd793aa6",
     "files": {
       ".devcontainer/devcontainer.json": "100644 a88e065e5692f8f89f51b0e181f670e132b38894",
-      ".github/workflows/run_ple.yml": "100644 b7e9d064e8075dd6365629516245598cab25651d",
+      ".github/workflows/run_ple.yml": "100644 c7f019247914d8cbc6903743d209d14350192dc8",
       ".github/workflows/run_ple_parallel.yml": "100644 90d9889c0b41e0b58763b1a75b743baee52e1a14",
       ".gitignore": "100644 c18dd8d83ceed1806b50b0aaa46beb7e335fff13",
+      "HANDOFF.md": "100644 63348d3d4e5c82702685dbfe5d0423a004fd32df",
       "LICENSE": "100644 261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
-      "README.md": "100644 75d3a7fc8b89f467d3f6604fe1e2c1b8ca764a0d",
-      "WRITEUP.md": "100644 9ef6feaec11a588d3803f99209321b31d5d9636d",
-      "apex.py": "100755 4fd32da4c1187841d4d994abae42171d987a421b",
-      "eng_toolbox.py": "100644 839ff6a665a534e84cc2dac8789616e1cdb6530b",
-      "figures/figure1_architecture.png": "100644 6d53c7caefffc71b722521e5b3eb02f74e7a0b27",
-      "figures/figure2_pareto.png": "100644 8feb6c3e4ddb655dd321683aabf4c5ef5e1a437f",
-      "figures/figure3_breakdown.png": "100644 0f17fa7d2d23a017ebaf571e22922c693e0cb82b",
-      "figures/summary.json": "100644 2e698cbe6e43bb8a47d077685105b231914cee10",
-      "gate_verifier.py": "100644 eb5f2bc6b7e2424d3bce2ad1afc6455e86ac0cae",
-      "opt_helper.py": "100644 986bf2fb2e6ede6398a095701be92db8c96afc74",
+      "README.md": "100644 da4ac1d5e36dab8013a63374cfff86cfcc31b42c",
+      "WRITEUP.md": "100644 ec5d6c1cad29a3e6702206bda6ba03557424c154",
+      "apex.py": "100755 eefa993d9ff0eab1c483535590348d79d18dd2b2",
+      "eng_toolbox.py": "100644 5ff4d600c85485d631986450001c0c59eaae3865",
+      "figures/figure1_architecture.png": "100644 e14178608ef15dfe6fea391794231c586eebaf0e",
+      "figures/figure2_pareto.png": "100644 ac8c12865de8d28f7db85b0c03c40e875ad88020",
+      "figures/figure3_breakdown.png": "100644 aa0304d83e67c5ff24d4976a323ac328256b2e97",
+      "figures/summary.json": "100644 f3f20391d959df626e2b1668967b9327a325c9d2",
+      "gate_verifier.py": "100644 9b090833499fcea38422daf3af1e7b5c8b06e59e",
+      "opt_helper.py": "100644 9e5e1b58cdcf94276ee5821fbdc4c9ffa7d03946",
       "run_ple_codespace.sh": "100644 4cdad07e44ee62f8430efe6be85ed9a45f98a773",
-      "serve.py": "100644 bcb3277b3f337fb1d120d8056a866366edd8b23d",
+      "serve.py": "100644 d5b90734aa1ca11ddac374befc01c1c6ea611b85",
       "submission.yaml": "100644 e3cf1cd9c7d0591e7143558fe5af85f79c6eb51b",
-      "task_env/__init__.py": "100644 05fd08ef7da8bb42f8cc7f7d171a7570365bac48",
+      "task_env/__init__.py": "100644 3e052fae5a92b1b4f004d3e26ec3d5edec04c1d9",
       "task_env/plugin.yaml": "100644 8c04ee1f503a556332508c006b98f7e8bb8594ec",
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
       "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
     },
-    "commit": "6fe9ae10af1b0cf461bcfee9bee67800275eddbf",
+    "commit": "4dbb86330730716975eaab88ba508c1ab86f6d1d",
     "dirty": true
   },
   "tasks": {
@@ -115,20 +116,6 @@
         "filesystem/final_batch4__mechanical_task5_pcw_flush_mop__blind/output/submission.zip": "26438baffd5232c22272a68f17f26beded581618"
       },
       "final_message": "f9766887754aaa97d97a0bb5e01ae5df92d99b5e",
-      "deleted": [],
-      "skipped": []
-    },
-    "data-hall-mep-routing-offset": {
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-      "run": "apex-hermes-20261220-105229",
-      "trial": "data-hall-mep-routing-offset__SrZJojz",
-      "ended": "ok",
-      "reward": 0.0,
-      "tree": "63cf52b3a0c4b4f3a30a365936ca98d5301f9655db02011044ddf19b092a89ce",
-      "files": {
-        "app/files/dc_model__hall_seed005_d100__mep_routing/output/solution.py": "b05ab5e328a1062ccd94effbfdcff7e55872325b"
-      },
-      "final_message": "382350e319cc3eb7d4c1d20b03ad37db85c1ce3b",
       "deleted": [],
       "skipped": []
     },
@@ -580,12 +567,12 @@
       "skipped": []
     },
     "solar-witness-test-package": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261223-215109",
       "trial": "solar-witness-test-package__W5VdyT3",
       "ended": "ok",
       "reward": 0.313433,
       "tree": "f41797010f5855d43f9a4a95db732b1b8049e196b61703592c60c693a3470e23",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "app/tools/.apps_data/mysql/database_dump.sql": "3e8a7c3735030ebd419484d07f5a2f205914f53a",
         "app/tools/.apps_data/nextcloud_browser/database_dump.sql": "055677baf38baed832337bd18817791f9c7f3904",
@@ -807,6 +794,20 @@
         "filesystem/Commissioning/Municipal/Municipal_Witness_Test_Package.docx": "50a6944d1c9a81f464dd30eee9590fd01d5436a7"
       },
       "final_message": "026d6a12e6b5e06441e88194cc4af99f28d73c3c",
+      "deleted": [],
+      "skipped": []
+    },
+    "data-hall-mep-routing-offset": {
+      "run": "apex-hermes-20261225-144116",
+      "trial": "data-hall-mep-routing-offset__zRK4BdW",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "5ce318882e011d07430c232559bc09991747bd0ad7a9fd1108ef3f73bd793aa6",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "app/files/dc_model__hall_seed005_d100__mep_routing/output/solution.py": "ab5a1e1b86647c2ecd8842bd60549c777beb13ce"
+      },
+      "final_message": "b63e2e44f07396ad4babe229c9f006c580d2c405",
       "deleted": [],
       "skipped": []
     }
