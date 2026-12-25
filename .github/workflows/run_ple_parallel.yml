@@ -45,11 +45,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Maximize free disk space (~30GB+ freed)
+      - name: Maximize free disk space (~40GB+ freed)
         run: |
           df -h
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
-          docker system prune -af || true
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /opt/az /usr/local/share/powershell /usr/local/.ghcup /usr/lib/jvm || true
+          sudo apt-get clean || true
+          docker system prune -af --volumes || true
           df -h
 
       - name: Install uv and Harbor 0.20.0
