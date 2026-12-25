@@ -876,41 +876,97 @@ def check_contract_deliverables(
 
 
 def detect_discipline_skill(instruction: str, deep_map_text: str = "") -> tuple[str, str]:
-  """SkillsBench-style Micro-Skill router (injects ONE compact <=12-line checklist)."""
-  blob = ((instruction or "") + "\n" + (deep_map_text or "")).lower()
-  if any(k in blob for k in ("mep", "routing", "duct", "pipe", "offset", "model.ifc")):
-    return "MEP_ROUTING", (
-        "[MICRO-SKILL: MEP / 3D ROUTING]\n"
-        "- Never guess 3D (x,y,z) coordinates in prose. Use `route_mep_3d_grid()` and `check_3d_clearance()` from `/tmp/_apex_toolbox.py`.\n"
-        "- Validate zero clashes (`ok: True`), clearance margin, and IFC4 GlobalId uniqueness (`audit_ifc_inventory`) before saving.\n"
-        "- Check `DELIVERABLE_CONTRACT.md` for exact output filename (`solution.py`, `model.ifc`, or `submission.zip`).\n"
-    )
-  if any(k in blob for k in ("aisc", "diaphragm", "roof-deck", "roof deck", "seismic", "wind", "shear", "beam", "column")):
-    return "STRUCTURAL", (
-        "[MICRO-SKILL: STRUCTURAL / AISC]\n"
-        "- Enforce G=1 hard gates FIRST (D/C <= 0.9985 to absorb floating-point rounding), then optimize weight/cost (O').\n"
-        "- Query `/opt/harness/data/aisc-shapes.csv` via `duckdb` (if present) sorted by ascending weight W for discrete zoning.\n"
-        "- Verify 2D coverage with `check_rect_coverage()` and recalculate all `.xlsx` formulas via LibreOffice headless.\n"
-    )
-  if any(k in blob for k in ("pandapower", "cable", "voltage", "backfeed", "solar", "interconnect", "mv ", "lv ", "division 26")):
-    return "ELECTRICAL", (
-        "[MICRO-SKILL: ELECTRICAL / POWER]\n"
-        "- Verify unit homogeneity (`kW` vs `kVA`, `A`, `V`, `ohm/km`) with `pint` before computing.\n"
-        "- Use `voltage_drop_3ph()` from `/tmp/_apex_toolbox.py` or `pandapower` to verify voltage drop, ampacity & source balance.\n"
-        "- Cross-check all numbers between `.xlsx`/`.docx` deliverables and `final_message.md` before finishing.\n"
-    )
-  if any(k in blob for k in ("grading", "cut", "fill", "spillway", "footing", "settlement", "shoring", "compaction", ".dxf", "site")):
-    return "CIVIL_SITE", (
-        "[MICRO-SKILL: CIVIL / GEOTECH / SITE]\n"
-        "- Use `cut_fill_balance()` from `/tmp/_apex_toolbox.py` for equilibrium pad elevation and `shapely`/`ezdxf` for closed polygons.\n"
-        "- Verify governing revision overrides (`AHJ_Letter > Addendum > RFI`) and avoid superseded drawings.\n"
-        "- Ensure IFC4/DXF deliverables pass `gate_verifier.py` with zero corrupt headers or duplicate GlobalIds.\n"
-    )
-  return "GENERAL", (
-      "[MICRO-SKILL: GENERAL ENGINEERING]\n"
-      "- Follow `SINGLE_SOURCE_OF_TRUTH.md`, `WORKSPACE_MAP.md`, and `DELIVERABLE_CONTRACT.md`.\n"
-      "- Run all calculations in Python, cache `.xlsx` formulas via LibreOffice headless, and verify zero TBD/NaN leaks.\n"
-  )
+  """SkillsBench-style Micro-Skill router with word-boundary weighted scoring.
+
+  Prevents substring false positives observed in CI run 51824890048 (e.g.,
+  'product'/'conductor' matching 'duct' -> MEP_ROUTING on roof-deck-design,
+  or 'execute' matching 'cut' -> CIVIL_SITE).
+  """
+  instr_l = (instruction or "").lower()
+  meta_l = (deep_map_text or "").lower()
+
+  def _score(patterns: tuple[tuple[str, int], ...]) -> int:
+    pts = 0
+    for pat, w in patterns:
+      if re.search(pat, instr_l):
+        pts += w * 2
+      elif re.search(pat, meta_l):
+        pts += w
+    return pts
+
+  scores = {
+      "MEP_ROUTING": _score((
+          (r"\bmep\b", 4), (r"\brouting\b", 4), (r"\bmodel\.ifc\b", 4),
+          (r"\bclash(?:es)?\b", 3), (r"\bducts?\b", 3), (r"\bpip(?:e|es|ing)\b", 3),
+          (r"\bbusway\b", 3), (r"\bcrah\b", 3), (r"\bsprinkler\b", 2),
+      )),
+      "STRUCTURAL": _score((
+          (r"\broof[\s\-]?deck\b", 5), (r"\bdiaphragm\b", 5), (r"\baisc\b", 4),
+          (r"\bseismic\b", 4), (r"\bwind\b", 2), (r"\bshear\b", 3),
+          (r"\bbeams?\b", 2), (r"\bcolumns?\b", 2), (r"\bjoist\b", 3),
+          (r"\beor\b", 3), (r"\bstructural\b", 3),
+      )),
+      "ELECTRICAL": _score((
+          (r"\bpandapower\b", 4), (r"\bcables?\b", 3), (r"\bvoltage\b", 3),
+          (r"\bbackfeed\b", 4), (r"\bsolar\b", 4), (r"\binterconnect\b", 4),
+          (r"\bdivision\s*26\b", 5), (r"\bswitchboard\b", 3), (r"\bfeeder\b", 3),
+          (r"\bampacity\b", 3), (r"\b(?:mv|lv)\b", 2), (r"\btransformer\b", 3),
+      )),
+      "CIVIL_SITE": _score((
+          (r"\bgrading\b", 4), (r"\bcut[\s\-/]*(?:and[\s\-/]*)?fill\b", 5),
+          (r"\bspillway\b", 5), (r"\bfooting\b", 4), (r"\bsettlement\b", 4),
+          (r"\bshoring\b", 4), (r"\bcompaction\b", 4), (r"\bearthwork\b", 4),
+          (r"\bparcel\b", 3), (r"\bsite[\s\-]?model\b", 4), (r"\blandscape\b", 3),
+          (r"\bestimate\b", 2), (r"\.dxf\b", 1),
+      )),
+      "MECHANICAL_THERMAL": _score((
+          (r"\bles\b", 4), (r"\bcfd\b", 4), (r"\bmesh\b", 3), (r"\bfire\b", 3),
+          (r"\bcooling\b", 3), (r"\bheat[\s\-]?rejection\b", 4), (r"\bflush\b", 3),
+          (r"\blife[\s\-]?cycle\b", 3), (r"\bhvac\b", 3), (r"\bchiller\b", 3),
+      )),
+  }
+  best_disc, best_pts = max(scores.items(), key=lambda kv: kv[1])
+  if best_pts < 3:
+    best_disc = "GENERAL"
+
+  templates = {
+      "MEP_ROUTING": (
+          "[MICRO-SKILL: MEP / 3D ROUTING]\n"
+          "- Never guess 3D (x,y,z) coordinates in prose. Use `route_mep_3d_grid()` and `check_3d_clearance()` from `/tmp/_apex_toolbox.py`.\n"
+          "- Validate zero clashes (`ok: True`), clearance margin, and IFC4 GlobalId uniqueness (`audit_ifc_inventory`) before saving.\n"
+          "- Check `DELIVERABLE_CONTRACT.md` for exact output filename (`solution.py`, `model.ifc`, or `submission.zip`).\n"
+      ),
+      "STRUCTURAL": (
+          "[MICRO-SKILL: STRUCTURAL / AISC]\n"
+          "- Enforce G=1 hard gates FIRST (D/C <= 0.9985 to absorb floating-point rounding), then optimize weight/cost (O').\n"
+          "- Query `/opt/harness/data/aisc-shapes.csv` via `duckdb` (if present) sorted by ascending weight W for discrete zoning.\n"
+          "- Verify 2D coverage with `check_rect_coverage()` and recalculate all `.xlsx` formulas via LibreOffice headless.\n"
+      ),
+      "ELECTRICAL": (
+          "[MICRO-SKILL: ELECTRICAL / POWER]\n"
+          "- Verify unit homogeneity (`kW` vs `kVA`, `A`, `V`, `ohm/km`) with `pint` before computing.\n"
+          "- Use `voltage_drop_3ph()` from `/tmp/_apex_toolbox.py` or `pandapower` to verify voltage drop, ampacity & source balance.\n"
+          "- Cross-check all numbers between `.xlsx`/`.docx` deliverables and `final_message.md` before finishing.\n"
+      ),
+      "CIVIL_SITE": (
+          "[MICRO-SKILL: CIVIL / GEOTECH / SITE]\n"
+          "- Use `cut_fill_balance()` from `/tmp/_apex_toolbox.py` for equilibrium pad elevation and `shapely`/`ezdxf` for closed polygons.\n"
+          "- Verify governing revision overrides (`AHJ_Letter > Addendum > RFI`) and avoid superseded drawings.\n"
+          "- Ensure IFC4/DXF deliverables pass `gate_verifier.py` with zero corrupt headers or duplicate GlobalIds.\n"
+      ),
+      "MECHANICAL_THERMAL": (
+          "[MICRO-SKILL: MECHANICAL / THERMAL / CFD]\n"
+          "- Verify unit homogeneity (`BTU/hr` vs `kW`, `gpm` vs `m^3/s`, `psi` vs `kPa`, `C` vs `K`) with `pint`/`CoolProp`/`fluids`.\n"
+          "- Check `verify_conservation_balance()` (mass/energy/flow) and `mc_sensitivity_check()` (±1% ambient/boundary shift).\n"
+          "- For memos/reports, cite governing criteria & QA bands numerically matching the computed script output.\n"
+      ),
+      "GENERAL": (
+          "[MICRO-SKILL: GENERAL ENGINEERING]\n"
+          "- Follow `SINGLE_SOURCE_OF_TRUTH.md`, `WORKSPACE_MAP.md`, and `DELIVERABLE_CONTRACT.md`.\n"
+          "- Run all calculations in Python, cache `.xlsx` formulas via LibreOffice headless, and verify zero TBD/NaN leaks.\n"
+      ),
+  }
+  return best_disc, templates[best_disc]
 
 
 def build_metadata_db(

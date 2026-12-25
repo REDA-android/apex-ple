@@ -374,7 +374,25 @@ def _run_unit_self_tests() -> tuple[bool, str]:
     if "APEX DEDUP" not in deduped or len(deduped) >= len(rep_lines):
       return False, "task_env _dedup_stdout failed to collapse repeated lines"
 
-  return True, "v11.0 suite (revgraph+deep_scan+metadb+contract+abs_ckpt+py_syntax+micro-skill+3D-A*+cut_fill+conservation+MC+halton+FunSearch+dedup+firewall+serve-scripts)"
+    # Regression tests for CI 51824890048 discipline routing false positives
+    d_struct, _ = gv.detect_discipline_skill(
+        "Review structural roof deck product sheet and composite diaphragm shear",
+        "DEEP_SCAN: XLSX=6 CSV=1 DXF=5 IFC=1",
+    )
+    if d_struct != "STRUCTURAL":
+      return False, f"detect_discipline_skill misrouted roof-deck-design as {d_struct}"
+    d_mech, _ = gv.detect_discipline_skill(
+        "Execute CFD LES mesh resolution verification for cooling tower fire test"
+    )
+    if d_mech != "MECHANICAL_THERMAL":
+      return False, f"detect_discipline_skill misrouted CFD task as {d_mech}"
+    d_mep, _ = gv.detect_discipline_skill(
+        "Route chilled water pipe and HVAC duct in data hall avoiding beams"
+    )
+    if d_mep != "MEP_ROUTING":
+      return False, f"detect_discipline_skill misrouted MEP task as {d_mep}"
+
+  return True, "v11.1 suite (revgraph+deep_scan+metadb+contract+abs_ckpt+py_syntax+micro-skill-wb+3D-A*+cut_fill+conservation+MC+halton+FunSearch+dedup+firewall+serve-scripts)"
 
 
 def cmd_check(_args: argparse.Namespace) -> int:

@@ -690,7 +690,8 @@ async def solve(session: taskbridge.Session) -> str:
     if ans and (not _is_transient_rate_error(ans) or _is_transient_rate_error(last_answer)):
       last_answer = ans
 
-  if _is_repetition_abort(last_answer):
+  hard_quota_hit = _is_hard_quota_error(last_answer)
+  if not hard_quota_hit and _is_repetition_abort(last_answer):
     left = session.time_left()
     if left is None or left > 300:
       await session.log("APEX_REPETITION_RECOVER triggered=1")
@@ -705,8 +706,9 @@ async def solve(session: taskbridge.Session) -> str:
       rep_ans, last_code = await _run_hermes_pass(rep_prompt, "rep_recover")
       if rep_ans and not _is_repetition_abort(rep_ans):
         last_answer = rep_ans
+      hard_quota_hit = _is_hard_quota_error(last_answer)
 
-  if not (last_answer or "").strip():
+  if not hard_quota_hit and not (last_answer or "").strip():
     left = session.time_left()
     if left is None or left > 300:
       await session.log("APEX_EMPTY_RECOVER triggered=1")
@@ -721,13 +723,14 @@ async def solve(session: taskbridge.Session) -> str:
       emp_ans, last_code = await _run_hermes_pass(empty_prompt, "empty_recover")
       if emp_ans and not _is_transient_rate_error(emp_ans) and not _is_repetition_abort(emp_ans):
         last_answer = emp_ans
+      hard_quota_hit = _is_hard_quota_error(last_answer)
 
   require_deliv = _expects_file_deliverables(session.instruction)
   has_clean_ckpt = False
   last_audited: list[str] = []
 
   async def _gate_and_repair(stage: str) -> tuple[bool, list[str]]:
-    nonlocal last_answer, last_code
+    nonlocal last_answer, last_code, hard_quota_hit
     audited: list[str] = []
     for r_idx in range(1, MAX_REPAIR_ROUNDS + 1):
       left = session.time_left()
@@ -759,6 +762,9 @@ async def solve(session: taskbridge.Session) -> str:
       await session.log(
           f"APEX_GATE_FAIL stage={stage} round={r_idx}: {json.dumps(findings)[:1200]}"
       )
+      if hard_quota_hit:
+        await session.log(f"APEX_REPAIR_SKIP stage={stage} reason=daily_quota_exhausted")
+        return False, audited
       repair_prompt = (
           f"CRITICAL POST-RUN GATEKEEPER AUDIT FAILED ({stage}, round {r_idx}).\n"
           "Fix EVERY defect listed below in the workspace deliverables right now "
@@ -770,6 +776,10 @@ async def solve(session: taskbridge.Session) -> str:
       ans, last_code = await _run_hermes_pass(repair_prompt, f"{stage}_fix{r_idx}")
       if ans and not _is_repetition_abort(ans):
         last_answer = ans
+      if _is_hard_quota_error(last_answer):
+        hard_quota_hit = True
+        await session.log(f"APEX_REPAIR_SKIP stage={stage} reason=daily_quota_exhausted")
+        break
     findings, audited = await _run_gate_and_spvt(
         session,
         baseline_json,
@@ -778,7 +788,11 @@ async def solve(session: taskbridge.Session) -> str:
     )
     return (len(findings) == 0), audited
 
-  gate_ok, last_audited = await _gate_and_repair("main")
+  if hard_quota_hit:
+    await session.log("APEX_GATE_SKIP stage=main reason=daily_quota_exhausted")
+    gate_ok, last_audited = False, []
+  else:
+    gate_ok, last_audited = await _gate_and_repair("main")
   if gate_ok and last_audited:
     saved = await _save_checkpoint(session, last_audited)
     has_clean_ckpt = saved > 0
@@ -791,7 +805,7 @@ async def solve(session: taskbridge.Session) -> str:
       k in instr_low for k in ("memo", "reply", "review", "specification", ".docx", "disposition", "letter", "narrative")
   ) or any(str(f).lower().endswith((".docx", ".md")) for f in last_audited)
   force_rt = os.environ.get("APEX_FORCE_REDTEAM", "0").lower() in ("1", "true", "yes")
-  should_redteam = ENABLE_REDTEAM and (force_rt or is_rubric_like)
+  should_redteam = ENABLE_REDTEAM and (not hard_quota_hit) and (force_rt or is_rubric_like)
   if (
       should_redteam
       and gate_ok
