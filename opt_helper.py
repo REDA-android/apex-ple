@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Zero-Dependency Evolutionary & Grid Optimizer Helper for APEX-HERMES v7.0.
+"""Zero-Dependency Evolutionary & Grid Optimizer Helper for APEX-HERMES v10.0.
 
 Inspired by AlphaEvolve, FunSearch, and MoMoA Researcher's standardized
 Optimizer + append-only Research Logger: evaluates discrete/zoned engineering
@@ -218,4 +218,49 @@ def halton_optimize(
 
   _append_log(lp, f"- [HALTON SUMMARY] samples={n_samples} feasible={feasible_count} best={best}")
   return {"samples": n_samples, "feasible_count": feasible_count, "best": best}
+
+
+def evolve_priority_fn(
+    candidates: list[Any],
+    check_and_cost_fn: Callable[[list[Any]], tuple[bool, float, str]],
+    feature_fn: Callable[[Any], list[float]],
+    *,
+    n_weights: int = 80,
+    seed: int = 7,
+    minimize: bool = True,
+    log_path: str | pathlib.Path = EXP_LOG_DEFAULT,
+) -> dict[str, Any]:
+  """FunSearch-style linear priority-rule search over discrete engineering candidates.
+
+  Tests weighted priority orderings on CPU (0 LLM tokens) and keeps the
+  lowest-cost feasible ordering.
+  """
+  if not candidates:
+    return {"evaluated": 0, "best": None}
+  rng = random.Random(seed)
+  dim = len(feature_fn(candidates[0]))
+  lp = pathlib.Path(log_path)
+  best: dict[str, Any] | None = None
+  best_obj: float | None = None
+  feats = [(c, feature_fn(c)) for c in candidates]
+  evaluated = 0
+  seen: set[tuple[Any, ...]] = set()
+
+  for i in range(n_weights):
+    w = [1.0 if j == i else 0.0 for j in range(dim)] if i < dim else [rng.uniform(-1.0, 1.0) for _ in range(dim)]
+    ordered = [c for c, _ in sorted(feats, key=lambda cf: sum(a * b for a, b in zip(w, cf[1])))]
+    key = tuple(repr(x) for x in ordered)
+    if key in seen:
+      continue
+    seen.add(key)
+    ok, obj, note = check_and_cost_fn(ordered)
+    evaluated += 1
+    if ok and (best_obj is None or (obj < best_obj if minimize else obj > best_obj)):
+      best_obj = obj
+      best = {"weights": [round(x, 4) for x in w], "obj": obj, "note": note, "order": ordered}
+      _append_log(lp, f"- [FUNSEARCH G=1] obj={obj:.6g} w={best['weights']} | {note}")
+
+  _append_log(lp, f"- [FUNSEARCH SUMMARY] evaluated={evaluated} best_obj={best_obj}")
+  return {"evaluated": evaluated, "best": best}
+
 

@@ -295,3 +295,82 @@ def cut_fill_balance(elevations: list[float], cell_area: float = 1.0) -> dict[st
   cut = sum(max(0.0, z - pad) for z in elevations) * cell_area
   fill = sum(max(0.0, pad - z) for z in elevations) * cell_area
   return {"pad_elevation": pad, "cut_volume": cut, "fill_volume": fill}
+
+
+def verify_conservation_balance(
+    inputs: float,
+    outputs: float,
+    losses: float = 0.0,
+    tol_frac: float = 0.005,
+    label: str = "balance",
+) -> dict[str, Any]:
+  """Black-box conservation check (mass, energy, Kirchhoff power: in == out + losses)."""
+  denom = max(abs(inputs), abs(outputs + losses), 1e-12)
+  rel_err = abs(inputs - (outputs + losses)) / denom
+  return {
+      "label": label,
+      "ok": rel_err <= tol_frac,
+      "inputs": inputs,
+      "outputs_plus_losses": outputs + losses,
+      "relative_error": rel_err,
+      "tolerance": tol_frac,
+  }
+
+
+def mc_sensitivity_check(
+    params: dict[str, float],
+    is_valid_fn: Any,
+    rel_jitter: float = 0.01,
+    n_trials: int = 200,
+    seed: int = 42,
+) -> dict[str, Any]:
+  """Deterministic ±1% perturbation check to detect fragile knife-edge G=1 designs."""
+  import random
+  rng = random.Random(seed)
+  if n_trials <= 0:
+    return {"ok": True, "pass_rate": 1.0, "passed": 0, "trials": 0}
+  passed = 0
+  for _ in range(n_trials):
+    perturbed = {
+        k: v * (1.0 + rng.uniform(-rel_jitter, rel_jitter))
+        for k, v in params.items()
+    }
+    if is_valid_fn(perturbed):
+      passed += 1
+  rate = passed / n_trials
+  return {
+      "ok": rate >= 0.95,
+      "pass_rate": round(rate, 4),
+      "passed": passed,
+      "trials": n_trials,
+      "rel_jitter": rel_jitter,
+  }
+
+
+def solve_milp_exact(
+    costs: list[float],
+    a_ub: list[list[float]],
+    b_ub: list[float],
+    bounds: list[tuple[float, float]],
+    integrality: list[int] | None = None,
+) -> dict[str, Any]:
+  """Exact HiGHS MILP wrapper (uses scipy.optimize.milp when available)."""
+  try:
+    import numpy as np
+    from scipy.optimize import LinearConstraint, Bounds, milp
+    c = np.asarray(costs, dtype=float)
+    A = np.asarray(a_ub, dtype=float)
+    bu = np.asarray(b_ub, dtype=float)
+    lb = np.asarray([b[0] for b in bounds], dtype=float)
+    ub = np.asarray([b[1] for b in bounds], dtype=float)
+    integ = np.asarray(integrality if integrality is not None else [1] * len(costs), dtype=int)
+    res = milp(c=c, constraints=LinearConstraint(A, -np.inf, bu), bounds=Bounds(lb, ub), integrality=integ)
+    return {
+        "ok": bool(res.success),
+        "obj": float(res.fun) if res.success else None,
+        "x": [float(v) for v in res.x] if res.success else [],
+        "status": str(res.message),
+    }
+  except Exception as exc:
+    return {"ok": False, "obj": None, "x": [], "status": f"milp unavailable: {exc}"}
+

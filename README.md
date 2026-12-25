@@ -1,22 +1,20 @@
-# APEX-HERMES v7.0 — Deterministic Engineering Agent Harness for PLE
+# APEX-HERMES v10.0 — Deterministic Engineering Agent Harness for PLE
 
-**APEX-HERMES v7.0** is an autonomous engineering agent harness built on [`hermes-agent v0.22.2`](https://github.com/NousResearch/hermes-agent) and Harbor (`taskbridge.py`) for the **Google — Agent Harness on Physical-Engineering's Last Exam (PLE)** competition.
+**APEX-HERMES v10.0** is an autonomous engineering agent harness built on [`hermes-agent v0.22.2`](https://github.com/NousResearch/hermes-agent) and Harbor (`taskbridge.py`) for **Google — Agent Harness on Physical-Engineering's Last Exam (PLE)**.
 
-- **Target Stage 2 Model:** `google-cloud/gemini-4-neon` (`REASONING_EFFORT: "high"`)
+- **Target Stage 2 Model:** `google-cloud/gemini-4-neon` (`REASONING_EFFORT: "high"`, `APEX_ENABLE_REDTEAM: "1"`)
 - **Stage 1 Technical Report:** [`WRITEUP.md`](WRITEUP.md)
 
 ---
 
-## Why APEX-HERMES v7.0
+## Why APEX-HERMES v10.0
 
-Across PLE's 85 real-world structural, mechanical, electrical, and civil engineering tasks, **70.4% of baseline failures are hard-gate violations (`G = 0`)** caused by computing on superseded drawing revisions, shipping uncached or broken `.xlsx`/`.dxf`/`.zip` deliverables, or stopping at an unoptimized baseline (`O' = 0`).
+Across PLE's 85 real-world structural, mechanical, electrical, and civil engineering tasks, scoring follows `s = 0.4 * p + 0.6 * G * O'`, and **70.4% of baseline failures are hard-gate violations (`G = 0`)**. **APEX-HERMES v10.0** combines deterministic zero-token guardrails, offline physics/optimization solvers, and Pareto cost controls around `hermes-agent`:
 
-**APEX-HERMES v7.0** adds four deterministic, zero-token guardrails around the LLM:
-
-1. **Zero-Token Revision Authority Graph (`gate_verifier.py revgraph`)**: Before Turn 1, scans all project files and compiles `/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md` ordered by `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary`, explicitly banning `SUPERSEDED` sibling revisions.
-2. **Decoupled Strategy & Evolutionary `O'` Optimization (`opt_helper.py`)**: Compares Uniform vs. Zoned/Piecewise strategies in `/tmp/memory/DASHBOARD.md` and runs stdlib-only `grid_search` / `evolve_discrete` (logged to `/tmp/memory/EXP_LOG.md`) to minimize cost/weight while preserving `G = 1`.
-3. **Multi-Root Recursive Zero-Token Gatekeeper (`gate_verifier.py`)**: Audits modified deliverables across both the workspace and `/app/output/`—including members inside `submission.zip`—for Excel formula errors (`#REF!`, `#DIV/0!`, `#VALUE!`, `#N/A`), uncached `.xlsx` formulas (`XLSX_UNCACHED_FORMULA`), XML `NaN`/`Inf` (`XLSX_NAN_INF`), template sheet mismatches (`XLSX_TEMPLATE_SHEET_MISMATCH`), `TBD`/`TODO` leaks, `0`-byte files, corrupt `.dxf`/`.pdf`/`.docx`, and duplicate IFC4 `GlobalId`s (`DUP_IFC_GUID`). Triggers up to 2 targeted repair passes.
-4. **Transactional Checkpoint & Adversarial Amnesic Red-Team (`serve.py`)**: Saves a clean snapshot (`/tmp/_apex_checkpoint`) before running a fresh, zero-history PE audit pass that verifies units, code limits, and cost optimality—with automatic rollback on gate regression and non-shrinking `final_message.md` preservation for rubric tasks.
+1. **Zero-Token Pre-Indexing (`gate_verifier.py`)**: Before Turn 1, compiles `/tmp/memory/SINGLE_SOURCE_OF_TRUTH.md` (`AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary`), `/tmp/memory/WORKSPACE_MAP.md` (`.xlsx` sheet names & row-1 headers, `.csv` headers, `.dxf` layers, `.ifc` entity counts), `/tmp/memory/DELIVERABLE_CONTRACT.md` (enforced required outputs), and one compact discipline checklist (`/tmp/memory/MICRO_SKILL.md`).
+2. **Offline Physics, Geometry & Solver Toolbox (`eng_toolbox.py` + `opt_helper.py`)**: Ships stdlib + scientific packages (`ortools`, `pint`, `shapely`, `duckdb`, `pymupdf`, `CoolProp`, `fluids`, `pandapower`, `ezdxf`, `trimesh`, `sympy`, AISC shapes CSV) plus `route_mep_3d_grid`, `cut_fill_balance`, `check_rect_coverage`, `check_3d_clearance`, `voltage_drop_3ph`, `darcy_weisbach_dp`, `audit_ifc_inventory`, `verify_conservation_balance`, `mc_sensitivity_check`, `solve_milp_exact`, `halton_optimize`, `evolve_priority_fn`, `grid_search`, and `evolve_discrete`.
+3. **Container-Verified Multi-Root Zero-Token Gatekeeper (`serve.py`, `gate_verifier.py`)**: Audits workspace, `/app/output/`, and deliverable `.zip` archives for `#REF!`/`#DIV/0!`/`#VALUE!`/`#N/A`, `XLSX_UNCACHED_FORMULA` (zero-token LibreOffice auto-heal), `XLSX_NAN_INF`, `XLSX_TEMPLATE_SHEET_MISMATCH`, `PLACEHOLDER_LEAK`, `DUP_IFC_GUID`, `CORRUPT_DXF`, `MISSING_REQUIRED_DELIVERABLE`, and `FILE_MUTATION_FAILED`. Includes stream-repetition recovery (`APEX_REPETITION_RECOVER`), RPD-vs-RPM rate-limit handling, and end-to-end tested container script builders (`_build_snap_py`, `_build_gate_py`, `_build_heal_py`).
+4. **Pareto Cost Controls & Gate-Triggered Amnesic Red-Team**: Lowers compaction threshold to `0.50`, caps oversized bash dumps with a 12 KB `stdout` firewall (`task_env/__init__.py`), saves transactional checkpoints supporting absolute `/app/output/` paths, and runs a fresh zero-history PE Red-Team pass on rubric/narrative deliverables with non-shrinking `final_message.md` preservation and rollback on regression.
 
 ---
 
@@ -24,43 +22,42 @@ Across PLE's 85 real-world structural, mechanical, electrical, and civil enginee
 
 | File | Purpose |
 | :--- | :--- |
-| `submission.yaml` | Harbor manifest: installs `hermes-agent v0.22.2` (pinned commit), applies `thinking_patch.py`, configures `google-cloud/gemini-4-neon` |
-| `serve.py` | WebSocket harness entrypoint: pre-indexes workspace + `/app/output/`, runs Hermes + backoff, executes Gatekeeper repair loops & Amnesic Red-Team |
-| `gate_verifier.py` | Stdlib-only deterministic verifier: `revgraph`, recursive `.zip`/`.xlsx`/`.docx`/`.pdf`/`.ifc`/`.dxf`/`.json`/`.csv` checks, template parity & checkpoints |
-| `opt_helper.py` | Stdlib-only `grid_search` and `evolve_discrete` optimizer with append-only `EXP_LOG.md` |
-| `apex.py` | Unified low-cost CLI fusing **Hermes + Agy + Jules (CI) + Claude Code + Codex** (`status`, `check`, `doctor`, `audit`, `agent`, `run`, `submit`) |
-| `taskbridge.py` | Harbor WebSocket serve protocol & local HTTP relay |
-| `task_env/` | Hermes terminal backend plugin routing commands and MCP calls to the task container |
+| `submission.yaml` | Harbor manifest installing pinned `hermes-agent v0.22.2`, scientific Python solvers, AISC CSV, `thinking_patch.py`, and targeting `google-cloud/gemini-4-neon` |
+| `serve.py` | WebSocket harness entrypoint (`APEX-HERMES v10.0` protocol, `_build_snap_py`/`_build_gate_py`/`_build_heal_py`, `rep_recover`, `APEX_XLSX_AUTOHEAL`, RPD/RPM backoff, Gate-Triggered Red-Team, abs-path checkpoints) |
+| `gate_verifier.py` | Stdlib-only deterministic verifier (`revgraph`, `deep_scan`, `extract_deliverable_contract`, `extract_required_outputs`, `check_contract_deliverables`, `detect_discipline_skill`, recursive `.zip` audits, abs-path checkpoint save/restore) |
+| `eng_toolbox.py` | Offline engineering toolbox (`route_mep_3d_grid`, `cut_fill_balance`, `check_rect_coverage`, `check_3d_clearance`, `voltage_drop_3ph`, `darcy_weisbach_dp`, `audit_ifc_inventory`, `verify_conservation_balance`, `mc_sensitivity_check`, `solve_milp_exact`) |
+| `opt_helper.py` | Stdlib-only `grid_search`, `evolve_discrete`, `halton_optimize`, and FunSearch-style `evolve_priority_fn` logged to `/tmp/memory/EXP_LOG.md` |
+| `task_env/__init__.py` | Harbor terminal plugin with 12 KB `stdout` firewall preserving normal script reads |
 | `thinking_patch.py` | Install-time patch preserving signed thinking blocks across custom endpoints |
-| `.github/workflows/run_ple.yml` | GitHub Actions workflow for `nvidia_test` (`--no-export`) and `gemini_official` (`artifacts/` export) |
-| `WRITEUP.md` & `figures/` | Stage 1 Kaggle writeup and architecture/diagnostic figures |
+| `apex.py` | Unified CLI (`status`, `diag`, `check`, `doctor`, `audit`, `agent`, `run`, `submit`) |
+| `.github/workflows/run_ple.yml` & `run_ple_parallel.yml` | Manual `workflow_dispatch` dev runners with HTTP 429 poison guard and automatic `google-cloud/gemini-4-neon` restoration |
+| `WRITEUP.md` & `figures/` | Stage 1 Kaggle report (<2,000 words) and 3 generated diagnostic figures |
 
 ---
 
-## Quickstart (Verification & Unified CLI)
+## Quickstart
 
 ```bash
-# 1. Verify syntax, unit self-tests, submission.yaml rules, and zero leaked secrets
+# 1. Compile all modules, run full v10.0 self-tests (incl. snap_py/gate_py runtime), check secrets
 python3 apex.py check
 
-# 2. Check installed CLIs (hermes, agy, claude, codex, gh, uv, docker) and provider keys
+# 2. Print the 29-task diagnostic table (scores + failure flags)
+python3 apex.py diag
+
+# 3. Inspect installed CLIs and provider keys
 python3 apex.py doctor
 
-# 3. Audit any local deliverable folder with the zero-token gatekeeper
+# 4. Audit any local deliverable folder
 python3 apex.py audit /path/to/workspace
 
-# 4. Check 29-task coverage & recent Jules CI runs
-python3 apex.py status
-
-# 5. Dispatch a dev run on GitHub Actions (free-tier NVIDIA NIM or official Gemini)
-python3 apex.py run --mode nvidia_test --tasks roof-deck-design
-python3 apex.py run --mode gemini_official --batch-size 1 --watch
+# 5. Run a manual CI validation job
+gh workflow run run_ple_parallel.yml -f provider_mode=nvidia_test -f shard_name=check-v10 -f tasks=data-hall-mep-routing-offset
 ```
 
 ---
 
-## Compliance
+## Compliance & Dev Export Transparency
 
-- No API keys or credentials are stored in the repository (all CI keys use GitHub Repository Secrets).
-- No dev/test verifier scripts or reference solutions are accessed or included.
-- `submission.yaml` targets `google-cloud/gemini-4-neon` with `APEX_ENABLE_REDTEAM: "1"`.
+- Zero API keys/tokens committed (CI uses GitHub Repository Secrets).
+- Zero access to hidden/private dev or test graders or reference solutions.
+- `artifacts/` contains **29/29** task directories (**25/29** recorded in `artifacts/manifest.json`, recorded mean **`0.1883`**, peak **`0.8462`**, 29-task mean **`0.1623`** > `0.138` threshold), generated using free `nvidia/nemotron-3.5-super-vl-120b-a12b` for Stage 1 dev verification. `submission.yaml` targets `google-cloud/gemini-4-neon` with `APEX_ENABLE_REDTEAM: "1"` for Stage 2.

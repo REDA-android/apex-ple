@@ -103,7 +103,7 @@ def _upload(path: str, data: bytes) -> None:
 
 
 def _truncate_stdout(
-    output: str, max_bytes: int = 4096, head_lines: int = 40, tail_lines: int = 40
+    output: str, max_bytes: int = 12288, head_lines: int = 120, tail_lines: int = 80
 ) -> str:
   """Caps large bash stdout sent to the LLM while preserving head + tail context."""
   raw_bytes = len(output.encode("utf-8", "replace"))
@@ -122,7 +122,7 @@ def _truncate_stdout(
   return (
       "\n".join(lines[:head_lines])
       + f"\n\n[APEX STDOUT FIREWALL: {omitted} lines / {raw_bytes} bytes omitted; "
-      "showing first 40 + last 40 lines. Redirect to /tmp/last_cmd.log to inspect full output.]\n\n"
+      f"showing first {head_lines} + last {tail_lines} lines. Redirect to /tmp/last_cmd.log to inspect full output.]\n\n"
       + "\n".join(lines[-tail_lines:])
   )
 

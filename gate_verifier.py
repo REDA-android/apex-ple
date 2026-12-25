@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Zero-Token Deterministic Pre-Finish Gate Suite for APEX-HERMES v7.0.
+"""Zero-Token Deterministic Pre-Finish Gate Suite for APEX-HERMES v10.0.
 
 Stdlib-only verifier module that audits deliverable integrity, Excel formula
 errors, NaN/Inf/broken-numeric leaks, unresolved placeholders, IFC4 structural
@@ -575,6 +575,7 @@ def build_revision_graph(workdir: str | pathlib.Path, out_md: str | pathlib.Path
 
 
 def save_checkpoint(workdir: str | pathlib.Path, audited: list[str], ckpt_dir: str | pathlib.Path) -> int:
+  import hashlib
   import shutil
   root = pathlib.Path(workdir)
   dst = pathlib.Path(ckpt_dir)
@@ -582,16 +583,22 @@ def save_checkpoint(workdir: str | pathlib.Path, audited: list[str], ckpt_dir: s
     shutil.rmtree(dst, ignore_errors=True)
   dst.mkdir(parents=True, exist_ok=True)
   saved = 0
-  manifest: list[str] = []
+  entries: list[dict[str, str]] = []
   for rel in audited:
-    src_f = root / rel
+    p = pathlib.Path(rel)
+    src_f = p if p.is_absolute() else (root / rel)
     if src_f.is_file() and src_f.stat().st_size <= 95 * 1024 * 1024:
-      target = dst / "files" / rel
+      if p.is_absolute():
+        digest = hashlib.sha1(str(p).encode("utf-8")).hexdigest()[:12]
+        slot = f"__abs__/{digest}_{p.name}"
+      else:
+        slot = rel
+      target = dst / "files" / slot
       target.parent.mkdir(parents=True, exist_ok=True)
       shutil.copy2(src_f, target)
-      manifest.append(rel)
+      entries.append({"orig": rel, "slot": slot})
       saved += 1
-  (dst / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+  (dst / "manifest.json").write_text(json.dumps(entries), encoding="utf-8")
   return saved
 
 
@@ -602,23 +609,88 @@ def restore_checkpoint(workdir: str | pathlib.Path, ckpt_dir: str | pathlib.Path
   mf = src / "manifest.json"
   if not mf.is_file():
     return 0
-  rels = json.loads(mf.read_text(encoding="utf-8"))
+  entries = json.loads(mf.read_text(encoding="utf-8"))
   restored = 0
-  for rel in rels:
-    f = src / "files" / rel
+  for item in entries:
+    if isinstance(item, dict):
+      orig = item["orig"]
+      slot = item["slot"]
+    else:
+      orig = item
+      slot = item
+    f = src / "files" / slot
     if f.is_file():
-      target = root / rel
+      p = pathlib.Path(orig)
+      target = p if p.is_absolute() else (root / orig)
       target.parent.mkdir(parents=True, exist_ok=True)
       shutil.copy2(f, target)
       restored += 1
   return restored
 
 
+def _xlsx_sheet_headers(path: pathlib.Path, max_cols: int = 12) -> dict[str, list[str]]:
+  """Zero-token stdlib extractor for .xlsx sheet names and first-row headers."""
+  import xml.etree.ElementTree as ET
+  out: dict[str, list[str]] = {}
+  try:
+    with zipfile.ZipFile(path, "r") as zf:
+      names = set(zf.namelist())
+      if "xl/workbook.xml" not in names:
+        return out
+      shared: list[str] = []
+      if "xl/sharedStrings.xml" in names:
+        ss_root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+        for si in ss_root.iter():
+          if si.tag.endswith("si"):
+            txt = "".join(t.text or "" for t in si.iter() if t.tag.endswith("t"))
+            shared.append(txt.strip()[:40])
+      wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
+      sheet_names = [
+          el.attrib.get("name", "")
+          for el in wb_root.iter()
+          if el.tag.endswith("sheet") and el.attrib.get("name")
+      ]
+      for idx, sname in enumerate(sheet_names[:8], start=1):
+        sf = f"xl/worksheets/sheet{idx}.xml"
+        headers: list[str] = []
+        if sf in names:
+          sh_root = ET.fromstring(zf.read(sf))
+          for row in sh_root.iter():
+            if row.tag.endswith("row"):
+              for cell in row:
+                if not cell.tag.endswith("c"):
+                  continue
+                ctype = cell.attrib.get("t", "")
+                val = ""
+                for ch in cell:
+                  if ch.tag.endswith("v") and ch.text:
+                    if ctype == "s":
+                      try:
+                        val = shared[int(ch.text)]
+                      except (ValueError, IndexError):
+                        val = ""
+                    else:
+                      val = ch.text.strip()[:40]
+                  elif ch.tag.endswith("is"):
+                    val = "".join(t.text or "" for t in ch.iter() if t.tag.endswith("t")).strip()[:40]
+                if val:
+                  headers.append(val)
+                if len(headers) >= max_cols:
+                  break
+              if headers:
+                break
+        out[sname] = headers
+  except Exception:
+    pass
+  return out
+
+
 def deep_scan(workdir: str | pathlib.Path, out_md: str | pathlib.Path) -> str:
-  """Zero-token deep structural scanner for .xlsx sheets, .dxf layers, and .ifc entities."""
+  """Zero-token deep structural scanner for .xlsx sheets/headers, .csv headers, .dxf layers, and .ifc entities."""
   root = pathlib.Path(workdir)
   skip_dirs = {".git", "__pycache__", ".venv", "node_modules"}
   xlsx_info: list[str] = []
+  csv_info: list[str] = []
   dxf_info: list[str] = []
   ifc_info: list[str] = []
 
@@ -628,9 +700,23 @@ def deep_scan(workdir: str | pathlib.Path, out_md: str | pathlib.Path) -> str:
     rel = str(p.relative_to(root))
     ext = p.suffix.lower()
     if ext == ".xlsx" and len(xlsx_info) < 40:
-      sheets = sorted(_xlsx_sheet_names(p))
-      if sheets:
-        xlsx_info.append(f"- `{rel}` -> sheets: `{sheets}`")
+      sh_map = _xlsx_sheet_headers(p)
+      if sh_map:
+        parts = [f"{k}{hdr[:6]}" if hdr else k for k, hdr in sh_map.items()]
+        xlsx_info.append(f"- `{rel}` -> sheets: `{parts}`")
+      else:
+        sheets = sorted(_xlsx_sheet_names(p))
+        if sheets:
+          xlsx_info.append(f"- `{rel}` -> sheets: `{sheets}`")
+    elif ext == ".csv" and len(csv_info) < 30 and p.stat().st_size <= 20 * 1024 * 1024:
+      try:
+        with p.open("r", encoding="utf-8", errors="replace") as fh:
+          reader = csv.reader(fh)
+          hdr = [c.strip()[:32] for c in next(reader, [])][:14]
+        if hdr:
+          csv_info.append(f"- `{rel}` -> cols: `{hdr}`")
+      except Exception:
+        pass
     elif ext == ".dxf" and len(dxf_info) < 25 and p.stat().st_size <= 25 * 1024 * 1024:
       try:
         txt = p.read_text(encoding="utf-8", errors="ignore")
@@ -652,10 +738,13 @@ def deep_scan(workdir: str | pathlib.Path, out_md: str | pathlib.Path) -> str:
 
   lines = [
       "# WORKSPACE DEEP MAP (Zero-Token Pre-Scan)",
-      f"- Root: `{root}` | XLSX: `{len(xlsx_info)}` | DXF: `{len(dxf_info)}` | IFC: `{len(ifc_info)}`",
+      f"- Root: `{root}` | XLSX: `{len(xlsx_info)}` | CSV: `{len(csv_info)}` | DXF: `{len(dxf_info)}` | IFC: `{len(ifc_info)}`",
       "",
-      "## Spreadsheets (.xlsx sheets)",
+      "## Spreadsheets (.xlsx sheets & headers)",
       *(xlsx_info or ["- *(none)*"]),
+      "",
+      "## Tabular CSV Files (headers)",
+      *(csv_info or ["- *(none)*"]),
       "",
       "## CAD Drawings (.dxf layers)",
       *(dxf_info or ["- *(none)*"]),
@@ -667,11 +756,16 @@ def deep_scan(workdir: str | pathlib.Path, out_md: str | pathlib.Path) -> str:
   out_path = pathlib.Path(out_md)
   out_path.parent.mkdir(parents=True, exist_ok=True)
   out_path.write_text("\n".join(lines), encoding="utf-8")
-  return f"DEEP_SCAN: XLSX={len(xlsx_info)} DXF={len(dxf_info)} IFC={len(ifc_info)} | MAP={out_path}"
+  return f"DEEP_SCAN: XLSX={len(xlsx_info)} CSV={len(csv_info)} DXF={len(dxf_info)} IFC={len(ifc_info)} | MAP={out_path}"
 
 
 _DELIV_RE = re.compile(
     r"(?:/app/output/[A-Za-z0-9_.\-/]+|(?<![A-Za-z0-9_/\-])([A-Za-z0-9_\-]+\.(?:xlsx|docx|pdf|ifc|dxf|zip|csv|json|py)))",
+    re.I,
+)
+_OUTPUT_CONTRACT_RE = re.compile(
+    r"(?:(?:output|submission|save(?:d)?\s+to|write\s+to|deliver(?:able)?|produce|create|export\s+to|path[:\s]+)[^\n]{0,40}?)"
+    r"((?:/(?:app|filesystem)/[A-Za-z0-9_.\-/]+|(?:output|submission)/[A-Za-z0-9_.\-/]+|[A-Za-z0-9_\-]+\.(?:xlsx|docx|pdf|ifc|dxf|zip|py)))",
     re.I,
 )
 _IGNORE_EXT_NAMES = {"example.xlsx", "file.pdf", "file.xlsx", "input.csv", "output.csv"}
@@ -700,6 +794,68 @@ def extract_deliverable_contract(instruction: str, out_md: str | pathlib.Path) -
   out_path.parent.mkdir(parents=True, exist_ok=True)
   out_path.write_text("\n".join(lines), encoding="utf-8")
   return found
+
+
+def extract_required_outputs(instruction: str) -> list[str]:
+  """Extract high-confidence REQUIRED output filenames/paths (avoids flagging input reference PDFs)."""
+  req: list[str] = []
+  seen: set[str] = set()
+  for m in _OUTPUT_CONTRACT_RE.finditer(instruction or ""):
+    tok = m.group(1).strip(".,;:)'\"`")
+    low = tok.lower()
+    if low in _IGNORE_EXT_NAMES or low.startswith("template") or low.endswith((".pdf",)):
+      continue
+    if pathlib.Path(tok).name.lower() in seen:
+      continue
+    seen.add(pathlib.Path(tok).name.lower())
+    req.append(tok)
+  if "submission.zip" in (instruction or "").lower() and "submission.zip" not in seen:
+    req.append("submission.zip")
+  return req[:15]
+
+
+def check_contract_deliverables(
+    workdir: str | pathlib.Path,
+    required: list[str],
+    baseline_mtimes: dict[str, float] | None = None,
+    extra_roots: list[str] | None = None,
+) -> list[GateFinding]:
+  """Verify every high-confidence output filename exists on disk or inside a deliverable .zip."""
+  if not required:
+    return []
+  present_names: set[str] = set()
+  present_rels: set[str] = set()
+  roots = [pathlib.Path(workdir)] + [pathlib.Path(r) for r in (extra_roots or []) if pathlib.Path(r).is_dir()]
+  for root in roots:
+    if not root.exists():
+      continue
+    for p in root.rglob("*"):
+      if not p.is_file():
+        continue
+      present_names.add(p.name.lower())
+      present_rels.add(str(p).lower())
+      if p.suffix.lower() == ".zip":
+        try:
+          with zipfile.ZipFile(p, "r") as zf:
+            for nm in zf.namelist():
+              present_names.add(pathlib.Path(nm).name.lower())
+        except Exception:
+          pass
+  findings: list[GateFinding] = []
+  base_names = {pathlib.Path(k).name.lower() for k in (baseline_mtimes or {})}
+  for tok in required:
+    name = pathlib.Path(tok).name.lower()
+    if name in present_names:
+      continue
+    # Skip tokens that never looked like explicit output paths and already vanished/weren't asked explicitly
+    if name not in base_names:
+      findings.append(GateFinding(
+          "CRITICAL",
+          tok,
+          "MISSING_REQUIRED_DELIVERABLE",
+          f"Required output `{tok}` not found in workspace, /app/output, or deliverable ZIP.",
+      ))
+  return findings
 
 
 def detect_discipline_skill(instruction: str, deep_map_text: str = "") -> tuple[str, str]:

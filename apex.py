@@ -161,7 +161,7 @@ def cmd_status(_args: argparse.Namespace) -> int:
   scores = [float((tasks_map.get(t) or {}).get("reward", 0.0) or 0.0) for t in DEV_TASKS_29]
   mean_29 = sum(scores) / len(DEV_TASKS_29)
 
-  print(f"APEX-HERMES v7.0 Unified CLI | Repo: {_gh_repo()} | HEAD: {_head_sha()}")
+  print(f"APEX-HERMES v10.0 Unified CLI | Repo: {_gh_repo()} | HEAD: {_head_sha()}")
   print(f"Artifacts Coverage: {len(done)}/{len(DEV_TASKS_29)} tasks | 29-Task Mean: {mean_29:.4f}")
   for disc, tlist in DISCIPLINE_TASKS.items():
     d_done = sum(1 for t in tlist if t in done)
@@ -261,12 +261,94 @@ def _run_unit_self_tests() -> tuple[bool, str]:
     if not h_res["best"] or h_res["best"]["params"]["x"] < 3.09:
       return False, f"halton_optimize failed: {h_res}"
 
-  return True, "revgraph + deep_scan + contract + micro-skill + 3D-A* + cut_fill + halton + gate_verifier + opt_helper"
+    # v10.0 tests: abs-path checkpoint, required output contract, deep_scan CSV headers,
+    # conservation balance, MC sensitivity, FunSearch priority evolution, stdout firewall
+    abs_f = root / "abs_out" / "result.txt"
+    abs_f.parent.mkdir(parents=True, exist_ok=True)
+    abs_f.write_text("clean-v1", encoding="utf-8")
+    ckpt_d = root / "ckpt"
+    if gv.save_checkpoint(root, [str(abs_f)], ckpt_d) != 1:
+      return False, "save_checkpoint failed for absolute path"
+    abs_f.write_text("corrupted-v2", encoding="utf-8")
+    if gv.restore_checkpoint(root, ckpt_d) != 1 or abs_f.read_text(encoding="utf-8") != "clean-v1":
+      return False, "restore_checkpoint failed for absolute path"
+
+    (root / "loads.csv").write_text("panel,load_kva,status\nM1,120,ACTIVE\n", encoding="utf-8")
+    ds_csv = gv.deep_scan(root, root / "map2.md")
+    if "CSV=1" not in ds_csv or "load_kva" not in (root / "map2.md").read_text(encoding="utf-8"):
+      return False, f"deep_scan CSV header failed: {ds_csv}"
+
+    req_out = gv.extract_required_outputs("Save deliverable to /app/output/final_design.xlsx and pack submission.zip")
+    if not any("final_design.xlsx" in r for r in req_out) or "submission.zip" not in req_out:
+      return False, f"extract_required_outputs failed: {req_out}"
+    missing_f = gv.check_contract_deliverables(root, ["nonexistent_required.xlsx"], baseline_mtimes={})
+    if not any(f.code == "MISSING_REQUIRED_DELIVERABLE" for f in missing_f):
+      return False, f"check_contract_deliverables missed absent file: {missing_f}"
+
+    cb = et.verify_conservation_balance(100.0, 96.0, losses=3.9, tol_frac=0.005)
+    cb_bad = et.verify_conservation_balance(100.0, 80.0, losses=0.0, tol_frac=0.005)
+    if not cb["ok"] or cb_bad["ok"]:
+      return False, f"verify_conservation_balance failed: {cb} / {cb_bad}"
+
+    mc = et.mc_sensitivity_check({"dc": 0.85}, lambda p: p["dc"] <= 0.99, rel_jitter=0.02, n_trials=50)
+    if not mc["ok"]:
+      return False, f"mc_sensitivity_check failed: {mc}"
+
+    fs = oh.evolve_priority_fn(
+        [(10, 1.0), (5, 2.0), (2, 4.0)],
+        lambda order: (True, float(order[0][0]), "first-cost"),
+        lambda item: [float(item[0]), item[1]],
+        n_weights=12,
+        log_path=root / "funsearch.md",
+    )
+    if not fs["best"] or fs["best"]["obj"] != 2.0:
+      return False, f"evolve_priority_fn failed: {fs}"
+
+    import ast
+    te_src = (REPO_DIR / "task_env" / "__init__.py").read_text(encoding="utf-8")
+    ns: dict[str, Any] = {}
+    for node in ast.parse(te_src).body:
+      if isinstance(node, ast.FunctionDef) and node.name == "_truncate_stdout":
+        exec(compile(ast.Module([node], type_ignores=[]), "<truncate>", "exec"), ns)
+    big_out = "\n".join(f"row-{i}-" + ("x" * 70) for i in range(260))
+    cut_out = ns["_truncate_stdout"](big_out)
+    if "APEX STDOUT FIREWALL" not in cut_out or len(cut_out) >= len(big_out):
+      return False, "task_env stdout firewall test failed"
+
+    # Verify serve.py imports cleanly and its embedded container scripts compile + run
+    import ast as _ast
+    s_src = (REPO_DIR / "serve.py").read_text(encoding="utf-8")
+    s_mod: dict[str, Any] = {}
+    for node in _ast.parse(s_src).body:
+      if isinstance(node, _ast.FunctionDef) and node.name in ("_build_snap_py", "_build_gate_py", "_build_heal_py"):
+        exec(compile(_ast.Module([node], type_ignores=[]), f"<serve.{node.name}>", "exec"), s_mod)
+    if "import sys" not in s_src.splitlines()[:40]:
+      return False, "serve.py is missing top-level `import sys`"
+    snap_code = s_mod["_build_snap_py"](str(root))
+    gate_code = s_mod["_build_gate_py"](str(root), require_deliverables=True, required_outputs=["missing_x.xlsx"])
+    heal_code = s_mod["_build_heal_py"](str(root), ["a.xlsx"])
+    for nm, code in (("snap_py", snap_code), ("gate_py", gate_code), ("heal_py", heal_code)):
+      compile(code, f"<{nm}>", "exec")
+    # Also execute snap_py + gate_py end-to-end using a real temp /tmp/_apex_gate.py symlink/copy
+    fake_tmp = root / "tmp_exec"
+    fake_tmp.mkdir()
+    (fake_tmp / "_apex_gate.py").write_text((REPO_DIR / "gate_verifier.py").read_text(encoding="utf-8"), encoding="utf-8")
+    snap_run = snap_code.replace("'/tmp'", repr(str(fake_tmp)))
+    r_snap = _run([sys.executable, "-c", snap_run])
+    if r_snap.returncode != 0 or not r_snap.stdout.strip().startswith("{"):
+      return False, f"snap_py runtime failed: {r_snap.stderr or r_snap.stdout}"
+    (fake_tmp / "_apex_baseline.json").write_text(r_snap.stdout.strip(), encoding="utf-8")
+    gate_run = gate_code.replace("'/tmp'", repr(str(fake_tmp))).replace("'/tmp/_apex_baseline.json'", repr(str(fake_tmp / "_apex_baseline.json")))
+    r_gate = _run([sys.executable, "-c", gate_run])
+    if r_gate.returncode != 0 or "MISSING_REQUIRED_DELIVERABLE" not in r_gate.stdout:
+      return False, f"gate_py runtime failed: rc={r_gate.returncode} err={r_gate.stderr} out={r_gate.stdout[:300]}"
+
+  return True, "v10.0 suite (revgraph+deep_scan+contract+abs_ckpt+micro-skill+3D-A*+cut_fill+conservation+MC+halton+FunSearch+firewall+serve-scripts)"
 
 
 def cmd_check(_args: argparse.Namespace) -> int:
   ok = True
-  for py in ("serve.py", "gate_verifier.py", "opt_helper.py", "eng_toolbox.py", "apex.py"):
+  for py in ("serve.py", "gate_verifier.py", "opt_helper.py", "eng_toolbox.py", "task_env/__init__.py", "apex.py"):
     p = REPO_DIR / py
     if p.is_file():
       r = _run([sys.executable, "-m", "py_compile", str(p)])
@@ -417,18 +499,48 @@ def cmd_run(args: argparse.Namespace) -> int:
   return 0
 
 
+def cmd_diag(_args: argparse.Namespace) -> int:
+  manifest = _load_manifest()
+  tasks_map = manifest.get("tasks", {})
+  arts = {p.name for p in (REPO_DIR / "artifacts").iterdir() if p.is_dir()} if (REPO_DIR / "artifacts").is_dir() else set()
+  print(f"=== APEX-HERMES v10.0 — 29-TASK DIAGNOSTIC TABLE ===")
+  for disc, tlist in DISCIPLINE_TASKS.items():
+    print(f"\n[{disc}]")
+    for t in tlist:
+      info = tasks_map.get(t) or {}
+      rew = info.get("reward")
+      rstr = f"{float(rew):.4f}" if rew is not None else "  NONE"
+      fm = REPO_DIR / "artifacts" / t / "final_message.md"
+      flags: list[str] = []
+      if t not in arts:
+        flags.append("NO_DIR")
+      if not info:
+        flags.append("NO_MANIFEST")
+      if fm.is_file():
+        low = fm.read_text(encoding="utf-8", errors="replace").lower()
+        if "repetition detected" in low:
+          flags.append("REPETITION_LOOP")
+        if "file-mutation verifier" in low and "failed" in low:
+          flags.append("FILE_MUTATION_FAILED")
+        if "rate-limited every one of" in low or "exceeded your current quota" in low:
+          flags.append("HTTP_429")
+      print(f"  {rstr} | {' '.join(flags) or 'OK':24s} | {t}")
+  rec = [float(v.get("reward", 0) or 0) for v in tasks_map.values()]
+  mean_29 = sum(float((tasks_map.get(t) or {}).get("reward", 0) or 0) for t in DEV_TASKS_29) / len(DEV_TASKS_29)
+  print(f"\nDisk: {len(arts)}/29 | Manifest: {len(tasks_map)}/29 | Recorded Mean: {sum(rec)/max(1,len(rec)):.4f} | 29-Task Mean: {mean_29:.4f}")
+  return 0
+
+
 def cmd_submit(_args: argparse.Namespace) -> int:
   done = _completed_tasks(_load_manifest())
   print("=== KAGGLE STAGE 1 SUBMISSION CARD ===")
-  print("Title:          APEX-HERMES v7.0: Revision-Aware & Verifier-Gated Agent for PLE")
-  print("Subtitle:       Zero-token revision-authority graphs, evolutionary O' search, multi-root ZIP/XLSX gates & adversarial Red-Team verification.")
+  print("Title:          APEX-HERMES v10.0: Contract-Enforced, Solver-Augmented & Pareto-Gated Agent for PLE")
+  print("Subtitle:       Zero-token revision-authority graphs, deep XLSX/CSV/DXF/IFC pre-scans, 3D A*/Halton/MILP/FunSearch solvers, stdout firewall & Gate-Triggered Red-Team.")
   print(f"GitHub URL:     https://github.com/{_gh_repo()}")
   print(f"Commit SHA:     {_head_sha()}")
   print("Writeup Body:   WRITEUP.md")
   print("Gallery Images: figures/figure1_architecture.png, figures/figure2_pareto.png, figures/figure3_breakdown.png")
-  print(f"Readiness:      {len(done)}/29 dev tasks exported in artifacts/")
-  if not done:
-    print("\n[ACTION REQUIRED] Run `python3 apex.py run --mode gemini_official --batch-size 1` when Gemini quota is available before clicking Submit on Kaggle.")
+  print(f"Readiness:      {len(done)}/29 dev tasks in manifest.json (Stage 2 target: google-cloud/gemini-4-neon)")
   return 0
 
 
@@ -438,6 +550,9 @@ def main() -> int:
 
   p_status = sub.add_parser("status", help="Show 29-task coverage, discipline scores, HEAD SHA & CI runs")
   p_status.set_defaults(func=cmd_status)
+
+  p_diag = sub.add_parser("diag", help="Print full 29-task diagnostic table (scores, missing manifest, error flags)")
+  p_diag.set_defaults(func=cmd_diag)
 
   p_check = sub.add_parser("check", help="Run syntax, unit self-tests, rules & secret checks")
   p_check.set_defaults(func=cmd_check)

@@ -27,6 +27,7 @@ import os
 import pathlib
 import shlex
 import shutil
+import sys
 import tempfile
 from typing import Any
 
@@ -213,7 +214,7 @@ def hermes_config(
           "reasoning_effort": reasoning_effort(),
       },
       "memory": {"memory_enabled": False, "user_profile_enabled": False},
-      "compression": {"enabled": True, "threshold": 0.85},
+      "compression": {"enabled": True, "threshold": 0.50},
       "terminal": {"backend": "task", "cwd": session.workdir, "timeout": 180},
       "delegation": {"max_iterations": DELEGATE_MAX_ITERATIONS},
       "checkpoints": {"enabled": False},
@@ -243,12 +244,12 @@ CKPT_DIR = "/tmp/_apex_checkpoint"
 
 APEX_PROTOCOL = """
 ---
-[APEX-HERMES v9.1 ENGINEERING PROTOCOL]
-1. **Single Source of Truth, Deep Map & Contract (`/tmp/memory/`)**: Read `SINGLE_SOURCE_OF_TRUTH.md`, `WORKSPACE_MAP.md`, and `DELIVERABLE_CONTRACT.md` FIRST. Enforce `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary` (break ties by latest date). NEVER use `SUPERSEDED` revisions.
-2. **Test-First Shadow Grader (`/tmp/shadow_grader.py`)**: Before finalizing deliverables, write and run `/tmp/shadow_grader.py` checking: (a) every path in `DELIVERABLE_CONTRACT.md`, (b) all governing code inequalities (`G=1` with `>= 0.5%` safety margin against rounding), and (c) `compute_cost()` (`O'`). Do not finish until `shadow_grader.py` passes.
-3. **Executable Physics & Offline Solvers (`/opt/harness/venv/bin/python` + `/tmp/_apex_toolbox.py`)**: Never do mental arithmetic. Use `/tmp/_apex_toolbox.py` (`route_mep_3d_grid`, `cut_fill_balance`, `check_rect_coverage`, `check_3d_clearance`, `voltage_drop_3ph`, `darcy_weisbach_dp`, `audit_ifc_inventory`) and `/opt/harness/venv/bin/python` (`ortools`, `pint`, `shapely`, `trimesh`, `ezdxf`, `duckdb`, `pymupdf`/`fitz`, `CoolProp`, `fluids`, `pandapower`, `sympy`; AISC steel table at `/opt/harness/data/aisc-shapes.csv` if present).
-4. **Hard Gates First (G=1), Then Halton / Evolutionary O' Optimization (`/tmp/_apex_opt_helper.py`)**: Never guess numerical dimensions by hand. Import `halton_optimize`, `grid_search`, or `evolve_discrete` from `/tmp/_apex_opt_helper.py` (or `ortools`/`scipy`) to find the lowest-cost `G=1` design with `margin >= 0.005`, comparing Uniform vs. Zoned strategies in `/tmp/memory/DASHBOARD.md`.
-5. **P.E. Stamped Dossier & Cached Excel**: For memos/reports (`.md`, `.docx`, `.pdf`), include 6 blocks: (1) Governing revisions vs. superseded rejected, (2) Codes & clauses, (3) Verified numerical summary matching `.xlsx`, (4) D/C ratios & margins, (5) Cost optimality (`O'`) vs. rejected alternatives, (6) Clear engineering disposition. Recalculate `.xlsx` formulas via `libreoffice --headless --convert-to xlsx` and keep `stdout` concise.
+[APEX-HERMES v10.0 ENGINEERING PROTOCOL]
+1. **Single Source of Truth, Deep Map & Contract (`/tmp/memory/`)**: Read `SINGLE_SOURCE_OF_TRUTH.md`, `WORKSPACE_MAP.md` (pre-indexed XLSX/CSV headers, DXF layers, IFC entities), and `DELIVERABLE_CONTRACT.md` FIRST. Enforce `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary` (break ties by latest date). NEVER use `SUPERSEDED` revisions.
+2. **Test-First Shadow Grader (`/tmp/shadow_grader.py`)**: Before finalizing deliverables, write and run `/tmp/shadow_grader.py` verifying: (a) every exact path/filename in `DELIVERABLE_CONTRACT.md`, (b) all governing code inequalities (`G=1` with `>= 0.5%` rounding margin), (c) physical conservation balances (`verify_conservation_balance`), and (d) `compute_cost()` (`O'`). Do not finish until `shadow_grader.py` exits 0.
+3. **Executable Physics & Offline Solvers (`/opt/harness/venv/bin/python` + `/tmp/_apex_toolbox.py`)**: Never do mental arithmetic. Use `/tmp/_apex_toolbox.py` (`route_mep_3d_grid`, `cut_fill_balance`, `check_rect_coverage`, `check_3d_clearance`, `voltage_drop_3ph`, `darcy_weisbach_dp`, `audit_ifc_inventory`, `verify_conservation_balance`, `mc_sensitivity_check`, `solve_milp_exact`) and `/opt/harness/venv/bin/python` (`ortools`, `pint`, `shapely`, `trimesh`, `ezdxf`, `duckdb`, `pymupdf`/`fitz`, `CoolProp`, `fluids`, `pandapower`, `sympy`; AISC steel table at `/opt/harness/data/aisc-shapes.csv` if present).
+4. **Hard Gates First (G=1), Then Exact MILP / Halton / FunSearch O' Optimization (`/tmp/_apex_opt_helper.py`)**: Never guess numerical dimensions by hand. Use `solve_milp_exact` / `ortools`, `halton_optimize(margin>=0.005)`, `evolve_priority_fn`, or `grid_search`/`evolve_discrete` to find the lowest-cost `G=1` design, then run `mc_sensitivity_check` (±1%) so solutions are never knife-edge fragile.
+5. **P.E. Stamped Dossier, Cached Excel & Strict Disk Verification**: For memos/reports (`.md`, `.docx`, `.pdf`), cover 6 blocks: (1) Governing revisions vs. superseded rejected, (2) Codes & clauses, (3) Verified numbers matching `.xlsx`, (4) D/C ratios & margins, (5) Cost optimality (`O'`) vs. rejected alternatives, (6) Clear disposition. Recalculate `.xlsx` formulas via `libreoffice --headless --convert-to xlsx`, confirm every edited file actually landed on disk (`ls -l`), and keep `stdout` concise.
 """
 
 
@@ -261,9 +262,77 @@ def _expects_file_deliverables(instruction: str) -> bool:
   return any(m in low for m in markers)
 
 
-async def _preindex_and_init_gate(session: taskbridge.Session) -> tuple[str | None, str]:
+def _build_snap_py(workdir: str) -> str:
+  return "\n".join([
+      "import json, os, sys",
+      "sys.path.insert(0, '/tmp')",
+      "import _apex_gate as g",
+      f"wd = {workdir!r}",
+      "out = {'workdir': g.snapshot_mtimes(wd), 'extra': {}}",
+      "ao = '/app/output'",
+      "if os.path.isdir(ao) and os.path.realpath(ao) != os.path.realpath(wd):",
+      "  out['extra'][ao] = g.snapshot_mtimes(ao)",
+      "print(json.dumps(out))",
+  ])
+
+
+def _build_gate_py(
+    workdir: str,
+    require_deliverables: bool = False,
+    required_outputs: list[str] | None = None,
+) -> str:
+  req_list = required_outputs or []
+  return "\n".join([
+      "import json, os, sys",
+      "sys.path.insert(0, '/tmp')",
+      "import _apex_gate as g",
+      "from dataclasses import asdict",
+      "raw = json.load(open('/tmp/_apex_baseline.json'))",
+      "wd_base = raw['workdir'] if isinstance(raw, dict) and 'workdir' in raw else raw",
+      "extra_map = raw.get('extra', {}) if isinstance(raw, dict) else {}",
+      f"res = g.audit_workspace({workdir!r}, wd_base, require_deliverables=False)",
+      "extra_audited = []",
+      "for eroot, ebase in extra_map.items():",
+      "  if os.path.isdir(eroot):",
+      "    er = g.audit_workspace(eroot, ebase, require_deliverables=False)",
+      "    res['findings'].extend(er.get('findings', []))",
+      "    extra_audited.extend([f'{eroot}/{a}' for a in er.get('audited', [])])",
+      "res['audited_all'] = list(res.get('audited', [])) + extra_audited",
+      f"req_out = {req_list!r}",
+      f"for cf in g.check_contract_deliverables({workdir!r}, req_out, wd_base, list(extra_map.keys())):",
+      "  res['findings'].append(asdict(cf))",
+      f"if {bool(require_deliverables)!r} and not res['audited_all']:",
+      f"  res['findings'].append({{'severity': 'CRITICAL', 'path': {workdir!r}, 'code': 'NO_DELIVERABLES_WRITTEN', 'detail': 'No new or modified deliverable files were written in workspace or /app/output.'}})",
+      "print(json.dumps(res))",
+  ])
+
+
+def _build_heal_py(workdir: str, uncached: list[str]) -> str:
+  return "\n".join([
+      "import os, shutil, subprocess, tempfile",
+      "lo = shutil.which('libreoffice') or shutil.which('soffice')",
+      f"files = {sorted(set(uncached))!r}",
+      "healed = 0",
+      "if lo:",
+      "  for fp in files:",
+      f"    full = fp if os.path.isabs(fp) else os.path.join({workdir!r}, fp)",
+      "    if os.path.isfile(full):",
+      "      with tempfile.TemporaryDirectory() as td:",
+      "        r = subprocess.run([lo, '--headless', '--convert-to', 'xlsx', '--outdir', td, full], capture_output=True)",
+      "        out = os.path.join(td, os.path.basename(full))",
+      "        if r.returncode == 0 and os.path.isfile(out):",
+      "          shutil.copy2(out, full)",
+      "          healed += 1",
+      "print(healed)",
+  ])
+
+
+async def _preindex_and_init_gate(
+    session: taskbridge.Session,
+) -> tuple[str | None, str, list[str]]:
   baseline_json = None
   index_note = ""
+  required_outputs: list[str] = []
   try:
     if OPT_HELPER_PATH.is_file():
       await session.write_file(
@@ -277,15 +346,7 @@ async def _preindex_and_init_gate(session: taskbridge.Session) -> tuple[str | No
       await session.write_file(
           "/tmp/_apex_gate.py", GATE_SCRIPT_PATH.read_text(encoding="utf-8")
       )
-      snap_py = (
-          "import json, os, sys; sys.path.insert(0, '/tmp'); import _apex_gate as g; "
-          f"wd = {session.workdir!r}; "
-          "out = {'workdir': g.snapshot_mtimes(wd), 'extra': {}}; "
-          "ao = '/app/output'; "
-          "if os.path.isdir(ao) and os.path.realpath(ao) != os.path.realpath(wd): "
-          "out['extra'][ao] = g.snapshot_mtimes(ao); "
-          "print(json.dumps(out))"
-      )
+      snap_py = _build_snap_py(session.workdir)
       res = await session.exec(
           f"python3 -c {shlex.quote(snap_py)}",
           timeout_sec=30,
@@ -310,52 +371,53 @@ async def _preindex_and_init_gate(session: taskbridge.Session) -> tuple[str | No
       if deep_res.get("exit_code") == 0 and deep_res.get("output"):
         notes.append(deep_res["output"].strip())
       try:
+        if str(HERE) not in sys.path:
+          sys.path.insert(0, str(HERE))
         import gate_verifier as _gv_local
-        contract_files = _gv_local.extract_deliverable_contract(
-            session.instruction, "/tmp/memory/DELIVERABLE_CONTRACT.md"
-        )
+        with tempfile.TemporaryDirectory(prefix="apex-meta-") as mtd:
+          c_path = pathlib.Path(mtd) / "DELIVERABLE_CONTRACT.md"
+          contract_files = _gv_local.extract_deliverable_contract(
+              session.instruction, c_path
+          )
+          contract_md = c_path.read_text(encoding="utf-8")
+        # Write directly INTO the task container (fixes v9.0 harness-only path bug)
+        await session.write_file("/tmp/memory/DELIVERABLE_CONTRACT.md", contract_md)
+        required_outputs = _gv_local.extract_required_outputs(session.instruction)
         if contract_files:
           notes.append("DELIVERABLE_CONTRACT: " + ", ".join(contract_files[:15]))
+        if required_outputs:
+          notes.append("REQUIRED_OUTPUTS_ENFORCED: " + ", ".join(required_outputs))
         disc, micro_skill = _gv_local.detect_discipline_skill(
             session.instruction, "\n".join(notes)
         )
-        await session.log(f"APEX_MICRO_SKILL discipline={disc} contract={len(contract_files)}")
+        await session.write_file("/tmp/memory/MICRO_SKILL.md", micro_skill)
+        await session.log(
+            f"APEX_MICRO_SKILL discipline={disc} contract={len(contract_files)} required={len(required_outputs)}"
+        )
         notes.append(micro_skill.strip())
-      except Exception:
-        pass
+      except Exception as exc:
+        await session.log(f"APEX_CONTRACT_ERR {exc}")
       if notes:
         index_note = "\n[WORKSPACE REVISION AUTHORITY, DEEP MAP & MICRO-SKILL]\n" + "\n".join(notes) + "\n"
   except Exception as exc:
     await session.log(f"APEX_PREINDEX_SKIP {exc}")
-  return baseline_json, index_note
+  return baseline_json, index_note, required_outputs
 
 
 async def _run_gate_and_spvt(
     session: taskbridge.Session,
     baseline_json: str | None,
     require_deliverables: bool = False,
+    required_outputs: list[str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
   if baseline_json is None:
     return [], []
   try:
     await session.write_file("/tmp/_apex_baseline.json", baseline_json)
-    gate_py = (
-        "import json, os, sys; sys.path.insert(0, '/tmp'); "
-        "import _apex_gate as g; "
-        "raw = json.load(open('/tmp/_apex_baseline.json')); "
-        "wd_base = raw['workdir'] if isinstance(raw, dict) and 'workdir' in raw else raw; "
-        "extra_map = raw.get('extra', {}) if isinstance(raw, dict) else {}; "
-        f"res = g.audit_workspace({session.workdir!r}, wd_base, require_deliverables=False); "
-        "extra_audited = []; "
-        "for eroot, ebase in extra_map.items():\n"
-        "  if os.path.isdir(eroot):\n"
-        "    er = g.audit_workspace(eroot, ebase, require_deliverables=False)\n"
-        "    for f in er.get('findings', []): res['findings'].append(f)\n"
-        "    extra_audited.extend([f'{eroot}/{a}' for a in er.get('audited', [])])\n"
-        "res['audited_all'] = list(res.get('audited', [])) + extra_audited; "
-        f"if {require_deliverables!r} and not res['audited_all']:\n"
-        "  res['findings'].append({'severity': 'CRITICAL', 'file': str(" + repr(session.workdir) + "), 'code': 'NO_DELIVERABLES_WRITTEN', 'detail': 'No new or modified deliverable files were written in workspace or /app/output.'}); "
-        "print(json.dumps(res))"
+    gate_py = _build_gate_py(
+        session.workdir,
+        require_deliverables=require_deliverables,
+        required_outputs=required_outputs,
     )
     cmd = f"python3 -c {shlex.quote(gate_py)}"
     res = await session.exec(cmd, timeout_sec=90)
@@ -368,31 +430,20 @@ async def _run_gate_and_spvt(
           f for f in gate_res.get("findings", [])
           if f.get("severity") in ("CRITICAL", "MAJOR")
       ])
+    elif res.get("exit_code", 0) != 0:
+      await session.log(f"APEX_GATE_EXEC_FAIL code={res.get('exit_code')} out={str(res.get('output', ''))[:400]}")
 
     # Zero-token LibreOffice auto-heal for uncached .xlsx formulas (outside .zip)
     uncached = [
-        f["file"] for f in findings
-        if f.get("code") == "XLSX_UNCACHED_FORMULA" and "!" not in str(f.get("file", ""))
+        f.get("path", f.get("file", "")) for f in findings
+        if f.get("code") == "XLSX_UNCACHED_FORMULA" and "!" not in str(f.get("path", f.get("file", "")))
     ]
     if uncached:
-      heal_py = (
-          "import os, shutil, subprocess, tempfile; "
-          "lo = shutil.which('libreoffice') or shutil.which('soffice'); "
-          f"files = {sorted(set(uncached))!r}; "
-          "healed = 0\n"
-          "if lo:\n"
-          "  for fp in files:\n"
-          "    if os.path.isfile(fp):\n"
-          "      with tempfile.TemporaryDirectory() as td:\n"
-          "        r = subprocess.run([lo, '--headless', '--convert-to', 'xlsx', '--outdir', td, fp], capture_output=True)\n"
-          "        out = os.path.join(td, os.path.basename(fp))\n"
-          "        if r.returncode == 0 and os.path.isfile(out):\n"
-          "          shutil.copy2(out, fp); healed += 1\n"
-          "print(healed)"
-      )
+      heal_py = _build_heal_py(session.workdir, uncached)
       hres = await session.exec(f"python3 -c {shlex.quote(heal_py)}", timeout_sec=60)
-      if (hres.get("output") or "").strip().endswith(("1", "2", "3", "4", "5", "6", "7", "8", "9")):
-        await session.log(f"APEX_XLSX_AUTOHEAL healed={hres.get('output', '').strip()}")
+      hout = (hres.get("output") or "").strip().splitlines()
+      if hout and hout[-1].isdigit() and int(hout[-1]) > 0:
+        await session.log(f"APEX_XLSX_AUTOHEAL healed={hout[-1]}")
         res2 = await session.exec(cmd, timeout_sec=90)
         if res2.get("exit_code") == 0 and res2.get("output", "").strip().startswith("{"):
           gate_res = json.loads(res2["output"].strip())
@@ -409,7 +460,7 @@ async def _run_gate_and_spvt(
     if spvt.get("exit_code", 0) != 0 and "__NO_SPVT__" not in spvt_out:
       findings.append({
           "severity": "CRITICAL",
-          "file": "/tmp/_apex_spvt.py",
+          "path": "/tmp/_apex_spvt.py",
           "code": "SPVT_TASK_CHECK_FAILED",
           "detail": spvt_out[-1200:],
       })
@@ -485,8 +536,8 @@ class Events:
 
 
 async def solve(session: taskbridge.Session) -> str:
-  """Runs Hermes with APEX pre-indexing, PRO-LONG/SPVT protocol, and Zero-Token Gate repair."""
-  baseline_json, index_note = await _preindex_and_init_gate(session)
+  """Runs Hermes with APEX v10.0 pre-indexing, contract/solver protocol, and Zero-Token Gate repair."""
+  baseline_json, index_note, required_outputs = await _preindex_and_init_gate(session)
   total_in = 0
   total_out = 0
   total_read = 0
@@ -544,6 +595,7 @@ async def solve(session: taskbridge.Session) -> str:
         left = session.time_left()
         if left is not None:
           argv += ["--run-budget", str(run_budget(left))]
+        prev_final = session.final_message
         events = Events(session)
         done = await taskbridge.run_process(
             argv,
@@ -561,7 +613,8 @@ async def solve(session: taskbridge.Session) -> str:
       total_read += read
       total_out += n.get("output", 0)
       total_in += n.get("input", 0) + read + n.get("cache_write", 0)
-    return (events.answer or session.final_message or ""), done.code
+    fresh_final = session.final_message if session.final_message != prev_final else ""
+    return (events.answer or fresh_final or ""), done.code
 
   max_rate_retries = int(os.environ.get("APEX_MAX_RATE_RETRIES", "3"))
   rate_backoffs = (65, 120, 180)
@@ -589,6 +642,10 @@ async def solve(session: taskbridge.Session) -> str:
   def _is_transient_rate_error(text: str) -> bool:
     low = (text or "").lower()
     return any(m in low for m in transient_markers)
+
+  def _is_repetition_abort(text: str) -> bool:
+    low = (text or "").lower()
+    return "repetition detected" in low or "partial response was discarded" in low
 
   last_answer, last_code = await _run_hermes_pass(
       session.instruction + index_note + APEX_PROTOCOL, "main"
@@ -627,6 +684,22 @@ async def solve(session: taskbridge.Session) -> str:
     if ans and (not _is_transient_rate_error(ans) or _is_transient_rate_error(last_answer)):
       last_answer = ans
 
+  if _is_repetition_abort(last_answer):
+    left = session.time_left()
+    if left is None or left > 300:
+      await session.log("APEX_REPETITION_RECOVER triggered=1")
+      rep_prompt = (
+          "[APEX RECOVERY AFTER STREAM REPETITION ABORT]\n"
+          "Your previous message was stopped due to repetition. Do NOT repeat "
+          "prior prose. Inspect existing workspace files (`ls -l`), complete "
+          "any missing deliverable from `/tmp/memory/DELIVERABLE_CONTRACT.md`, "
+          "verify with `/tmp/_apex_gate.py`, and output a concise bullet summary.\n\n"
+          + session.instruction[:3500]
+      )
+      rep_ans, last_code = await _run_hermes_pass(rep_prompt, "rep_recover")
+      if rep_ans and not _is_repetition_abort(rep_ans):
+        last_answer = rep_ans
+
   require_deliv = _expects_file_deliverables(session.instruction)
   has_clean_ckpt = False
   last_audited: list[str] = []
@@ -639,7 +712,10 @@ async def solve(session: taskbridge.Session) -> str:
       if left is not None and left < 240:
         break
       findings, audited = await _run_gate_and_spvt(
-          session, baseline_json, require_deliverables=require_deliv
+          session,
+          baseline_json,
+          require_deliverables=require_deliv,
+          required_outputs=required_outputs,
       )
       if (
           last_answer
@@ -648,7 +724,7 @@ async def solve(session: taskbridge.Session) -> str:
       ):
         findings.append({
             "severity": "CRITICAL",
-            "file": "hermes_mutation",
+            "path": "hermes_mutation",
             "code": "FILE_MUTATION_FAILED",
             "detail": (
                 "Hermes reported a failed file edit/patch on the previous turn. "
@@ -670,10 +746,13 @@ async def solve(session: taskbridge.Session) -> str:
           f"Original task:\n{session.instruction[:3000]}"
       )
       ans, last_code = await _run_hermes_pass(repair_prompt, f"{stage}_fix{r_idx}")
-      if ans:
+      if ans and not _is_repetition_abort(ans):
         last_answer = ans
     findings, audited = await _run_gate_and_spvt(
-        session, baseline_json, require_deliverables=require_deliv
+        session,
+        baseline_json,
+        require_deliverables=require_deliv,
+        required_outputs=required_outputs,
     )
     return (len(findings) == 0), audited
 
@@ -690,7 +769,7 @@ async def solve(session: taskbridge.Session) -> str:
       k in instr_low for k in ("memo", "reply", "review", "specification", ".docx", "disposition", "letter", "narrative")
   ) or any(str(f).lower().endswith((".docx", ".md")) for f in last_audited)
   force_rt = os.environ.get("APEX_FORCE_REDTEAM", "0").lower() in ("1", "true", "yes")
-  should_redteam = ENABLE_REDTEAM and (force_rt or is_rubric_like or not gate_ok)
+  should_redteam = ENABLE_REDTEAM and (force_rt or is_rubric_like)
   if (
       should_redteam
       and gate_ok
@@ -720,7 +799,7 @@ async def solve(session: taskbridge.Session) -> str:
     rt_ans, rt_code = await _run_hermes_pass(redteam_prompt, "redteam")
     rt_ok, rt_audited = await _gate_and_repair("redteam")
     if rt_ok and rt_audited:
-      if rt_ans and not _is_transient_rate_error(rt_ans):
+      if rt_ans and not _is_transient_rate_error(rt_ans) and not _is_repetition_abort(rt_ans):
         if not last_answer or len(rt_ans.strip()) >= len(last_answer.strip()):
           last_answer = rt_ans
         else:
