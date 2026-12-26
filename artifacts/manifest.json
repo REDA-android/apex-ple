@@ -1,15 +1,15 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-12-25T23:54:36Z",
+  "created": "2026-12-26T00:17:44Z",
   "harness": {
     "name": "apex-hermes",
-    "model_api": "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b",
-    "tree": "48669dbcc7fb32bf3a026aeda67c0e557ecbf0223b4c61b9bff9ba669a0eb262",
+    "model_api": "openai-compatible/qwen/qwen3.8-27b",
+    "tree": "e51e1bbd8e278a7e9086f3c524bcb99ef4f74d44e5588c68089a7ab976c03281",
     "files": {
       ".devcontainer/devcontainer.json": "100644 a88e065e5692f8f89f51b0e181f670e132b38894",
       ".github/workflows/run_ple.yml": "100644 c2d55ed31264102c71c833ffa12be23bd36b5d76",
-      ".github/workflows/run_ple_parallel.yml": "100644 5b09f02371a944e0cb876641fa346f384cab75cd",
+      ".github/workflows/run_ple_parallel.yml": "100644 39cf8e0693ffe46ffbfeba606aea458372c49ca9",
       ".gitignore": "100644 c18dd8d83ceed1806b50b0aaa46beb7e335fff13",
       "AGENTS.md": "100644 3124a37bed1a20dfd4f9ea681da034b8850bd17d",
       "HANDOFF.md": "100644 451d7c1d043a7a83ea79b916562ea14b45715f3f",
@@ -26,30 +26,16 @@
       "opt_helper.py": "100644 fb5c88ac1427f6032d01ac4125092e1a8aadbf6f",
       "run_ple_codespace.sh": "100644 4cdad07e44ee62f8430efe6be85ed9a45f98a773",
       "serve.py": "100644 33f0ed447fa765c9c104fa64ced683f504d6a04c",
-      "submission.yaml": "100644 19e791490b8bf275bdf013a639b592cd1f134ace",
+      "submission.yaml": "100644 5af144c6d99cdfb6726554bb14941dd3f772e41e",
       "task_env/__init__.py": "100644 e30e4ee536c1a504b8e9c36a446ebfdf9703ab90",
       "task_env/plugin.yaml": "100644 8c04ee1f503a556332508c006b98f7e8bb8594ec",
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
       "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
     },
-    "commit": "42bfc744fba712269198aa46d65bfa3c15edfa20",
+    "commit": "a254d676635c801b0afcadc00869ddff44143ee5",
     "dirty": true
   },
   "tasks": {
-    "roof-deck-design": {
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-      "run": "apex-hermes-20261217-031922",
-      "trial": "roof-deck-design__DmKL8op",
-      "ended": "ok",
-      "reward": 0.092857,
-      "tree": "56891cce8c4b6449450b6c69466e033795746aea0d37682a99ed5bf583f5bfa0",
-      "files": {
-        "filesystem/final_batch4__structural_task7_roof_deck_design__blind/output/submission.zip": "82e06ad6f0ee941d25a0fba015be934c8e7d3252"
-      },
-      "final_message": "d9c981ca79290c3569f39b5f7d871715cf71fb3c",
-      "deleted": [],
-      "skipped": []
-    },
     "wind-diaphragm-shear": {
       "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261217-031922",
@@ -827,12 +813,12 @@
       "skipped": []
     },
     "permission-to-operate-memo": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261225-231106",
       "trial": "permission-to-operate-memo__4t8LNdT",
       "ended": "ok",
       "reward": 0.068182,
       "tree": "48669dbcc7fb32bf3a026aeda67c0e557ecbf0223b4c61b9bff9ba669a0eb262",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "app/output/.helpers_cache/db_diff.log": "b06c1296dfba3711c288f2e306e8809403d889c6",
         "app/output/.helpers_cache/db_diff.txt": "17b240625abe62584b7ec7ddce58a3e6cb26b7d7",
@@ -940,6 +926,18 @@
         "filesystem/Corwyn_PTO_Memo.docx": "aa79728485e9e92682f46ea3356b3942565f290b"
       },
       "final_message": "568d08d0336fb4df0d161daa097a45038d0ad7ca",
+      "deleted": [],
+      "skipped": []
+    },
+    "roof-deck-design": {
+      "run": "apex-hermes-20261226-001532",
+      "trial": "roof-deck-design__mVdmHh9",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "e51e1bbd8e278a7e9086f3c524bcb99ef4f74d44e5588c68089a7ab976c03281",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {},
+      "final_message": "7a0ce876b6db79742791291071d868b89ef54e30",
       "deleted": [],
       "skipped": []
     }
