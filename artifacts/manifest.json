@@ -1,7 +1,7 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-12-26T01:22:36Z",
+  "created": "2026-12-26T13:57:32Z",
   "harness": {
     "name": "apex-hermes",
     "model_api": "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b",
@@ -32,7 +32,7 @@
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
       "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
     },
-    "commit": "685129276197fa29fb1e4f55409d4f8a2c9f0a7a",
+    "commit": "f3d3a1b184ccd722a28b40d7d9b8f8c7477817fe",
     "dirty": true
   },
   "tasks": {
@@ -942,16 +942,30 @@
       "skipped": []
     },
     "footing-settlement-verification": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261226-003936",
       "trial": "footing-settlement-verification__eeHNJe3",
       "ended": "ok",
       "reward": 0.435484,
       "tree": "7ad2e0800d4b8dac4d17e183ae868860746f481c5dcd78f5754214a33780ca70",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "filesystem/Thelbridge_Verification_Memo_Item051_BlockC.docx": "c90fc075250f7bdd51e270991f769dae498f8a4f"
       },
       "final_message": "f2fa626e7c95cfa9b504b53ecd15633871ebd2f1",
+      "deleted": [],
+      "skipped": []
+    },
+    "emergency-spillway-check": {
+      "run": "apex-hermes-20261226-133205",
+      "trial": "emergency-spillway-check__zB9GV2w",
+      "ended": "ok",
+      "reward": 0.27027,
+      "tree": "7ad2e0800d4b8dac4d17e183ae868860746f481c5dcd78f5754214a33780ca70",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/Memo_to_Callaway_Spillway_2026-10-31.docx": "95fbd7b93462c750334193290270ecda2369ee1d"
+      },
+      "final_message": "4f961a21141df1e2e16428967496bda07b351716",
       "deleted": [],
       "skipped": []
     }
