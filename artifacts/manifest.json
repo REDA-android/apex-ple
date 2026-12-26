@@ -1,7 +1,7 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-12-26T13:57:32Z",
+  "created": "2026-12-26T19:16:20Z",
   "harness": {
     "name": "apex-hermes",
     "model_api": "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b",
@@ -32,7 +32,7 @@
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
       "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
     },
-    "commit": "f3d3a1b184ccd722a28b40d7d9b8f8c7477817fe",
+    "commit": "3fcb2273b134ddafb586f855f89fe824e4351a72",
     "dirty": true
   },
   "tasks": {
@@ -929,18 +929,6 @@
       "deleted": [],
       "skipped": []
     },
-    "roof-deck-design": {
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-      "run": "apex-hermes-20261226-001532",
-      "trial": "roof-deck-design__mVdmHh9",
-      "ended": "ok",
-      "reward": 0.0,
-      "tree": "e51e1bbd8e278a7e9086f3c524bcb99ef4f74d44e5588c68089a7ab976c03281",
-      "files": {},
-      "final_message": "7a0ce876b6db79742791291071d868b89ef54e30",
-      "deleted": [],
-      "skipped": []
-    },
     "footing-settlement-verification": {
       "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261226-003936",
@@ -956,16 +944,30 @@
       "skipped": []
     },
     "emergency-spillway-check": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261226-133205",
       "trial": "emergency-spillway-check__zB9GV2w",
       "ended": "ok",
       "reward": 0.27027,
       "tree": "7ad2e0800d4b8dac4d17e183ae868860746f481c5dcd78f5754214a33780ca70",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "filesystem/Memo_to_Callaway_Spillway_2026-10-31.docx": "95fbd7b93462c750334193290270ecda2369ee1d"
       },
       "final_message": "4f961a21141df1e2e16428967496bda07b351716",
+      "deleted": [],
+      "skipped": []
+    },
+    "roof-deck-design": {
+      "run": "apex-hermes-20261226-172718",
+      "trial": "roof-deck-design__7kT5iWF",
+      "ended": "ok",
+      "reward": 0.114286,
+      "tree": "7ad2e0800d4b8dac4d17e183ae868860746f481c5dcd78f5754214a33780ca70",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__structural_task7_roof_deck_design__blind/output/submission.zip": "f7e5a074cb944e9c465f43f8aa4e804425360328"
+      },
+      "final_message": "abd7a4f1df3b767c06bda183166602d805139fb0",
       "deleted": [],
       "skipped": []
     }
