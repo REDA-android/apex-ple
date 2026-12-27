@@ -1,11 +1,11 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-12-26T19:16:20Z",
+  "created": "2026-12-27T19:53:54Z",
   "harness": {
     "name": "apex-hermes",
-    "model_api": "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b",
-    "tree": "7ad2e0800d4b8dac4d17e183ae868860746f481c5dcd78f5754214a33780ca70",
+    "model_api": "openai-compatible/qwen/qwen3.8-27b",
+    "tree": "e51e1bbd8e278a7e9086f3c524bcb99ef4f74d44e5588c68089a7ab976c03281",
     "files": {
       ".devcontainer/devcontainer.json": "100644 a88e065e5692f8f89f51b0e181f670e132b38894",
       ".github/workflows/run_ple.yml": "100644 c2d55ed31264102c71c833ffa12be23bd36b5d76",
@@ -26,13 +26,13 @@
       "opt_helper.py": "100644 fb5c88ac1427f6032d01ac4125092e1a8aadbf6f",
       "run_ple_codespace.sh": "100644 4cdad07e44ee62f8430efe6be85ed9a45f98a773",
       "serve.py": "100644 33f0ed447fa765c9c104fa64ced683f504d6a04c",
-      "submission.yaml": "100644 19e791490b8bf275bdf013a639b592cd1f134ace",
+      "submission.yaml": "100644 5af144c6d99cdfb6726554bb14941dd3f772e41e",
       "task_env/__init__.py": "100644 e30e4ee536c1a504b8e9c36a446ebfdf9703ab90",
       "task_env/plugin.yaml": "100644 8c04ee1f503a556332508c006b98f7e8bb8594ec",
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
       "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
     },
-    "commit": "3fcb2273b134ddafb586f855f89fe824e4351a72",
+    "commit": "23e2abb58c3e4ae219d5adde4997dfbd17801940",
     "dirty": true
   },
   "tasks": {
@@ -496,20 +496,6 @@
       "deleted": [],
       "skipped": []
     },
-    "les-mesh-resolution": {
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-      "run": "apex-hermes-20261223-060611",
-      "trial": "les-mesh-resolution__yxQj4AF",
-      "ended": "ok",
-      "reward": 0.02439,
-      "tree": "c1e5c675b2b354f977eadc9864c4a176d8e5322131caccdee45db2ab82ac5ba7",
-      "files": {
-        "filesystem/CFDME-2025-041_resolution_note_revA.docx": "2a3c840648cb6f8cb9bd7ccf3d64f142a33519c2"
-      },
-      "final_message": "a3c6f155f60451cc2a96436305e62b00f26ed28f",
-      "deleted": [],
-      "skipped": []
-    },
     "lv-cable-sizing": {
       "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261223-060611",
@@ -958,16 +944,28 @@
       "skipped": []
     },
     "roof-deck-design": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261226-172718",
       "trial": "roof-deck-design__7kT5iWF",
       "ended": "ok",
       "reward": 0.114286,
       "tree": "7ad2e0800d4b8dac4d17e183ae868860746f481c5dcd78f5754214a33780ca70",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "filesystem/final_batch4__structural_task7_roof_deck_design__blind/output/submission.zip": "f7e5a074cb944e9c465f43f8aa4e804425360328"
       },
       "final_message": "abd7a4f1df3b767c06bda183166602d805139fb0",
+      "deleted": [],
+      "skipped": []
+    },
+    "les-mesh-resolution": {
+      "run": "apex-hermes-20261227-193845",
+      "trial": "les-mesh-resolution__x8TQYJV",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "e51e1bbd8e278a7e9086f3c524bcb99ef4f74d44e5588c68089a7ab976c03281",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {},
+      "final_message": "7a0ce876b6db79742791291071d868b89ef54e30",
       "deleted": [],
       "skipped": []
     }
