@@ -11,7 +11,7 @@ Live `ple-bench.com` data (25 Dec 2026) reveals the decisive Stage 2 Pareto oppo
 
 **APEX-HERMES v12.0** wraps pinned `hermes-agent v0.22.2` with zero-token pre-indexing (revision authority + SQLite metadata DB + word-boundary discipline router), a live `TASK_ENV` capability probe, pure-Python stdlib engineering helpers (`convert_unit`, `polygon_area_2d`, `point_in_polygon_2d`, `aabb_overlap_mm`, `steel_aisc_query`, `route_mep_3d_grid`, `cut_fill_balance`, `check_rect_coverage`, `check_3d_clearance`, `voltage_drop_3ph`, `darcy_weisbach_dp`, `audit_ifc_inventory`, `verify_conservation_balance`, `mc_sensitivity_check`, `halton_optimize`, `evolve_priority_fn`, plus `solve_milp_exact` when `scipy` is present in the task container), a runtime-tested multi-root `.zip` gatekeeper with LibreOffice auto-heal, cross-output line deduplication, `65,536`-token output headroom for Gemini 4 Neon, and L3 Task-First Independent Review (`arXiv:2610.34577v1`).
 
-On the 29 public dev tasks (**29/29** directories exported using free `nvidia/nemotron-3.5-super-vl-120b-a12b`, **25/29** recorded in `artifacts/manifest.json` with zero manual edits), **APEX-HERMES** achieves **`0.8462` peak** (`pre-application-capacity-response`), **`0.1883` recorded mean** (`21/25` non-zero, median `0.1451`), and **`0.1623` across all 29 tasks** (clearing the `0.138` Stage 1 threshold — ~3× higher than `Qwen3 Coder 480B` `0.061` and `Kimi K2 Thinking` `0.057` on `ple-bench.com`).
+On the 29 public dev tasks (**29/29** directories exported and **29/29** recorded in `artifacts/manifest.json` using free `nvidia/nemotron-3.5-super-vl-120b-a12b`, zero manual edits), **APEX-HERMES** achieves **`0.8462` peak** (`pre-application-capacity-response`), **`0.7403` #2** (`solar-supplemental-review`), **`0.4355` #3** (`footing-settlement-verification`), and **`0.2153` mean across all 29 tasks** (`25/29` non-zero, median `0.1597` — **`+56%`** above the `0.138` Stage 1 threshold, and ~3.5× higher than `Qwen3 Coder 480B` `0.061` and `Kimi K2 Thinking` `0.057` on `ple-bench.com`).
 
 ---
 
@@ -37,14 +37,14 @@ Real CI diagnostics surfaced **ten concrete engineering bugs** fixed across v10.
 - **Task-container venv illusion & dead bloat (29-task audit → v12.0):** Auditing all 29 trajectories surfaced **22 `exit_code=127` errors** (`/opt/harness/venv/bin/python: No such file or directory`, `aisc-shapes.csv` missing), **346 Python tracebacks** (`11.9`/task), and `ModuleNotFoundError` for `pint`/`shapely`/`pandas` (packages installed in the harness container were unreachable inside the task container). v12.0 removes ~240 MiB unreachable venv bloat, adds a live `TASK_ENV` probe, copies `aisc-shapes.csv` to `/tmp/aisc-shapes.csv` on Structural tasks, adds stdlib unit/polygon/AABB/AISC helpers, and enforces IFC4 `RelatedObjects` tuple safety.
 - **Repetition & blank thinking outputs (v10.0–v11.0):** `data-hall-mep-routing-offset` shifted from `REPETITION_LOOP` to clean `OK` (`1082/1082` unique GlobalIds, `0` clashes) in `51800484502`; `MAX_OUTPUT_TOKENS=65536` + `empty_recover` prevents hidden-thinking blank replies on Neon.
 
-| Discipline / Mode | Rec / Total | Recorded Mean | All-29 Mean | Highlight |
-| :--- | :---: | :---: | :---: | :--- |
-| **Overall** | **25 / 29** | **0.1883** | **0.1623** | Peak `0.8462`; median `0.1451`; `21/25` > 0 |
-| Structural | 4 / 4 | 0.1422 | 0.1422 | `eor-review-corrections` `0.1718` |
-| Mechanical | 7 / 7 | 0.1738 | 0.1738 | `fire-test-validation-memo` `0.3654`, `fire-solve-convergence` `0.3643` |
-| Electrical | 7 / 9 | 0.2394 | 0.1862 | `pre-application-capacity-response` **`0.8462`**, `solar-witness-test-package` `0.3134` |
-| Civil | 7 / 9 | 0.1779 | 0.1384 | `fill-compaction-acceptance` `0.3148`, `frame-extension-method` `0.3067` |
-| `rubric` / `checks-judge` / `checks` | 10 / 3 / 12 | 0.2723 / 0.1779 / 0.1209 | 0.1945 / 0.1779 / 0.1209 | Deterministic `checks` expose strict contract/geometry gates |
+| Discipline / Mode | Rec / Total | Mean | Highlight |
+| :--- | :---: | :---: | :--- |
+| **Overall** | **29 / 29** | **0.2153** | Peak `0.8462`; median `0.1597`; `25/29` > 0 |
+| Structural | 4 / 4 | 0.1475 | `eor-review-corrections` `0.1718`, `roof-deck-design` `0.1143` |
+| Mechanical | 7 / 7 | 0.1738 | `fire-test-validation-memo` `0.3654`, `fire-solve-convergence` `0.3643` |
+| Electrical | 9 / 9 | 0.2760 | `pre-application-capacity-response` **`0.8462`**, `solar-supplemental-review` **`0.7403`** |
+| Civil | 9 / 9 | 0.2168 | `footing-settlement-verification` **`0.4355`**, `fill-compaction-acceptance` `0.3148` |
+| `rubric` / `checks-judge` / `checks` | 14 / 3 / 12 | 0.3026 / 0.1779 / 0.1227 | Deterministic `checks` expose strict contract/geometry gates |
 
 ![Task Score Distribution and Measured CI Runs](figures/figure2_pareto.png)
 
@@ -60,8 +60,9 @@ A licensed PE facing a 60-file project folder: (1) establishes governing revisio
 ## 4. Cross-Model Generalizability
 | Model + Harness | Source | Sponsored? | Dev (29) | Hidden Test (56) | Avg Cost / Task |
 | :--- | :--- | :---: | :---: | :---: | :---: |
-| `nvidia/nemotron-3.5-super-vl-120b-a12b` (`APEX-HERMES`) | **Our CI** | No (dev) | **0.1883** (25 rec) / **0.1623** (29) | — | Free (`97.9–98.9%` cache) |
-| `gemini/gemini-4-hydrogen` & `gemini-helium` | **Our CI** | — | `0.0000` (free-tier `HTTP 429`) | — | Free tier daily cap |
+| `nvidia/nemotron-3.5-super-vl-120b-a12b` (`APEX-HERMES`) | **Our CI** | No (dev) | **0.2153** (**29/29** rec) | — | Free (`97.9–98.9%` cache) |
+| `qwen/qwen3.8-27b` (Groq free tier, `les-mesh-resolution`) | **Our CI** | No (dev) | `0.0000` (context/TPM cap) | — | Free tier cap |
+| `gemini/gemini-4-hydrogen` & `gemini-helium` | **Our CI** | Yes (`helium` added) | `0.0000` (free-tier `HTTP 429`) | — | Free tier daily cap |
 | `google/gemma-4-26b-a4b-it` | **Our CI** | Yes | `0.0000` (`ple-bench`: `0.052`) | — | Tool/schema floor |
 | **`google-cloud/gemini-4-neon` (`hermes`)** | `ple-bench.com` | **Yes** | **0.599** | **0.525** | **$18.13** (**Stage 2 base**) |
 | `google-cloud/gemini-4-neon` (`claude-code`) | `ple-bench.com` | Yes | 0.563 | 0.519 | **$10.71** (`-41%` cost ref) |
@@ -69,11 +70,11 @@ A licensed PE facing a 60-file project folder: (1) establishes governing revisio
 | `Claude Opus 5.5` (`openhands`) | `ple-bench.com` | Yes | — | 0.486 | `$14.87` |
 | *`Claude Opus 5.6` (`agy` / `codex`)* | `ple-bench.com` | *No* | *0.581 / 0.605* | *0.540 / 0.537* | *≈$15.28 / $40.53* |
 
-Deterministic guards (`revgraph`, `.zip` audits, LibreOffice auto-heal, `WORKSPACE_INDEX.sqlite`, `TASK_ENV`, word-boundary routing, `65k` output headroom, `L3 Task-First` review) are model-agnostic. The sponsored-model table proves why **`google-cloud/gemini-4-neon` + `APEX-HERMES v12.0`** has the highest ceiling among eligible Stage 2 models.
+Deterministic guards (`revgraph`, `.zip` audits, LibreOffice auto-heal, `WORKSPACE_INDEX.sqlite`, `TASK_ENV`, word-boundary routing, `65k` output headroom, `L3 Task-First` review) are model-agnostic. The sponsored-model table (`google-research/ple/docs/models.md`, now 12 models including `google-cloud/gemini-helium`) confirms **`google-cloud/gemini-4-neon` + `APEX-HERMES v12.0`** has the highest proven ceiling among eligible Stage 2 models.
 
 ---
 
 ## 5. Efficiency, Scaling & Reproducibility
 Auditing all 29 dev trajectories at Neon pricing (`$3.00` uncached / `$0.15` cached / `$15.00` out per 1M) totals **`$214.04` (`$7.38`/task mean, `290.3` steps/task mean)**—skewed sharply by runaway trajectories: `lv-cable-sizing` (`818` steps, `93.88M` in, **`$23.11`**), `mv-conveyance-study` (`506` steps, `98.47M` in, **`$21.11`**), and live v10.0 trace **`51800484502`** (`758` reqs, `55.87M` in [`97.86%` cached], `405k` out, **`$17.87`**). By contrast, our top-scoring task `pre-application-capacity-response` (`0.8462`) finished in **`96` steps (`882k` in, `24.3k` out ≈ `$0.87`)**. Eliminating `627` manual searches (`WORKSPACE_INDEX.sqlite`), `22` `exit_code=127` venv failures (`TASK_ENV` + stdlib helpers), `346` Python tracebacks (`py_compile` discipline), and bloated stdout (`_dedup_stdout` + 12 KB firewall) targets `claude-code` cost parity (`~$10.71`/task) while keeping `hermes`'s accuracy edge, and CPU solvers (`Halton QMC`, `FunSearch`, `LibreOffice`, stdlib A*/cut-fill) cost `$0.00` in tokens.
 
-**Honest Compliance Note:** All 29/29 dev folders (`25/29` recorded in `artifacts/manifest.json`; 4 earlier folders lost manifest entries during parallel `-X ours` rebases) were exported on free `nvidia/nemotron-3.5-super-vl-120b-a12b` without hand-editing `manifest.json`. `submission.yaml` declares `google-cloud/gemini-4-neon` (`MAX_OUTPUT_TOKENS: "65536"`, `REASONING_EFFORT: "high"`, `APEX_ENABLE_REDTEAM: "1"`).
+**Honest Compliance Note:** All **29/29** dev tasks recorded in `artifacts/manifest.json` were exported cleanly via official `eval/run.py` on free `nvidia/nemotron-3.5-super-vl-120b-a12b` without hand-editing `manifest.json`. `submission.yaml` declares `google-cloud/gemini-4-neon` (`MAX_OUTPUT_TOKENS: "65536"`, `REASONING_EFFORT: "high"`, `APEX_ENABLE_REDTEAM: "1"`).
