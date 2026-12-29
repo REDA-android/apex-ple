@@ -249,7 +249,8 @@ APEX_PROTOCOL = """
 2. **Batch Calls & Prevent Python Bugs**: Read/check independent items together in one script to cut turns and cache-read cost. Never dump raw `.ifc`, `.dxf`, or huge `.csv` to `stdout`. Use ONLY libraries listed as installed in `TASK_ENV` (never call `/opt/harness/venv/bin/python`). Always write complete scripts cleanly (avoid heredoc `EOF` / partial micro-patch loops) and run `python3 -m py_compile` before executing.
 3. **Stdlib Engineering Toolbox (`/tmp/_apex_toolbox.py`)**: Available in EVERY container with zero extra installs: `convert_unit`, `polygon_area_2d`, `point_in_polygon_2d`, `aabb_overlap_mm`, `steel_aisc_query` (`/tmp/aisc-shapes.csv` on Structural tasks), `route_mep_3d_grid`, `cut_fill_balance`, `check_rect_coverage`, `check_3d_clearance`, `voltage_drop_3ph`, `darcy_weisbach_dp`, `audit_ifc_inventory`, `verify_conservation_balance`, `mc_sensitivity_check`, and `solve_milp_exact` (when `scipy` is installed).
 4. **Hard Gates First (`G=1`), Then Cost Optimization (`O'`) (`/tmp/_apex_opt_helper.py`)**: Never guess numeric sizes by hand. Satisfy every code constraint with `>=0.5%` margin first, then run `halton_optimize(margin>=0.005)`, `evolve_priority_fn`, `grid_search`, or `evolve_discrete` to minimize cost/weight, and verify robustness with `mc_sensitivity_check` (±1%).
-5. **Test-First Shadow Grader (`/tmp/_apex_spvt.py`) & P.E. Stamped Dossier**: Write and execute `/tmp/_apex_spvt.py` verifying (a) every exact path/filename in `DELIVERABLE_CONTRACT.md`, (b) all governing inequalities (`>=0.5%` margin), (c) `verify_conservation_balance`, and (d) `compute_cost()`. For memos/reports (`.md`, `.docx`, `.pdf`), cover 6 blocks: governing vs. superseded revisions, code clauses, Python-matched numbers, D/C margins, cost optimality vs. rejected options, and clear disposition. Recalculate `.xlsx` via `libreoffice --headless --convert-to xlsx` (when in `TASK_ENV`), ensure `.py` deliverables pass `py_compile` (`chmod 644`), and confirm on disk (`ls -l`).
+5. **Test-First Shadow Grader (`/tmp/_apex_spvt.py`) — MANDATORY & NON-TRIVIAL**: You MUST write AND execute `/tmp/_apex_spvt.py`; the harness raises `SPVT_MISSING` and fails the task when it is absent and file deliverables are expected. It must (a) assert every exact path/filename in `DELIVERABLE_CONTRACT.md` exists and is non-empty, (b) re-derive EACH governing inequality/constraint from the task prose with a `>=0.5%` margin, printing one `PASS/FAIL + computed value` line per constraint, (c) run `verify_conservation_balance` where applicable, and (d) print a final `SPVT_SUMMARY checks=<N> passed=<N> failed=<F>` line. A grader that checks nothing, checks only file existence, or prints no `SPVT_SUMMARY` is treated as FAILED (`SPVT_NO_SUMMARY`). For memos/reports (`.md`, `.docx`, `.pdf`), also cover: governing vs. superseded revisions, code clauses, Python-matched numbers, D/C margins, cost optimality vs. rejected options, and clear disposition. Recalculate `.xlsx` via `libreoffice --headless --convert-to xlsx` (when in `TASK_ENV`), ensure `.py` deliverables pass `py_compile` (`chmod 644`), and confirm on disk (`ls -l`).
+6. **Convergence & Honest Completion (anti-thrashing)**: Budget your turns. Do NOT re-read files you already read, do NOT retry a failing approach more than twice without changing strategy, and do NOT narrate progress — act. Before you claim completion you MUST enumerate every binding/hard requirement from the task prose and show concrete on-disk evidence each is satisfied (a computed value or a passing check — never a bare assertion), and confirm every `DELIVERABLE_CONTRACT.md` file exists and is non-empty. A completion claim with no per-requirement evidence is a FAILED task. When the run budget is nearly exhausted, stop exploring and finalize the best verified deliverable immediately.
 """
 
 
@@ -484,12 +485,44 @@ async def _run_gate_and_spvt(
         timeout_sec=60,
     )
     spvt_out = (spvt.get("output") or "").strip()
-    if spvt.get("exit_code", 0) != 0 and "__NO_SPVT__" not in spvt_out:
+    if "__NO_SPVT__" in spvt_out:
+      # v13.0: the shadow grader is MANDATORY. Previously a missing
+      # /tmp/_apex_spvt.py was silently ignored, so the agent could skip
+      # self-verification entirely and still pass the gate (false-positive
+      # "complete and verified" -> real-grader 0.0). Now absence is a defect.
+      if require_deliverables:
+        findings.append({
+            "severity": "CRITICAL",
+            "path": "/tmp/_apex_spvt.py",
+            "code": "SPVT_MISSING",
+            "detail": (
+                "File deliverables are expected but /tmp/_apex_spvt.py (the test-first "
+                "shadow grader) is absent. Write a NON-TRIVIAL grader that asserts every "
+                "DELIVERABLE_CONTRACT.md path exists and is non-empty, re-derives each "
+                "governing constraint with a PASS/FAIL + computed-value line, and prints a "
+                "final SPVT_SUMMARY checks=<N> passed=<N> failed=<F> line. A grader that "
+                "checks nothing or only file existence is treated as FAILED."
+            ),
+        })
+    elif spvt.get("exit_code", 0) != 0:
       findings.append({
           "severity": "CRITICAL",
           "path": "/tmp/_apex_spvt.py",
           "code": "SPVT_TASK_CHECK_FAILED",
           "detail": spvt_out[-1200:],
+      })
+    elif require_deliverables and "SPVT_SUMMARY" not in spvt_out:
+      # v13.0: a grader that runs but reports no structured summary is not
+      # evidence of anything; require the per-constraint PASS/FAIL report.
+      findings.append({
+          "severity": "MAJOR",
+          "path": "/tmp/_apex_spvt.py",
+          "code": "SPVT_NO_SUMMARY",
+          "detail": (
+              "The shadow grader ran but printed no SPVT_SUMMARY checks=<N> passed=<N> "
+              "failed=<F> line. It must verify each governing constraint (not just file "
+              "existence) and report a per-constraint PASS/FAIL summary."
+          ),
       })
     return findings, audited
   except Exception as exc:
