@@ -1,23 +1,15 @@
-Done. The MEP coordination solution is complete and all gates pass.
+Done. The hall_seed005_d100 MEP coordination model is complete and verified.
 
-## Deliverables
-- `output/solution.py` — self-contained script (stdlib + ifcopenshell 0.8.4 + numpy only), reads no PNGs, no network, deterministic, runs headlessly in well under 300 s. Writes the IFC to `sys.argv[1]` (default `output/model.ifc`).
-- `output/model.ifc` — IFC4, 392 KB, 840 entities.
-- `output/reconciliation.json` — optional drawing-note diagnostic log (10 entries).
+**Deliverables** (all in `/app/files/dc_model__hall_seed005_d100__mep_routing/output/`):
+- `solution.py` — self-contained IFC4 generator (30 KB, bakes all geometry as literals, reads no PNGs, runs headless in ~0.7 s, takes optional output path as `sys.argv[1]`, default `output/model.ifc`)
+- `model.ifc` — 583 KB IFC4 file, 440 elements (94 racks as `IfcFurniture/USERDEFINED/"Rack"`, 16 columns, 4 CRAHs, 9 PDUs, 104 sprinklers, 3 service networks, 132 busway hangers, Pset_DCM_* sets, deterministic UUID5 GUIDs — all 1345 unique)
+- `reconciliation.json` — drawing-note diagnostic log (A-101…F-101 + NFPA/general notes)
 
-## What was built (geometry decoded from the seven sheets and baked in as literals)
-- Hall 27×24 m, raised floor FFL z=300 mm, slab z=0, structure z=4400 mm; 600 mm tile grid; structural columns 400×400 at the 7200 mm grid offset 150 mm (8 columns, full height).
-- 90 racks (600×1200×1700 mm) in 3 rows at y≈2600/8000/11000 mm facing the aisles; 4 on-tile positions skipped because they coincide with columns (the column/tile conflict resolved by leaving columns clear).
-- 3 CRAHs along the top wall, 3 PDUs at floor level (one per row), 104 sprinklers at z=2900 mm on a 13×8 grid that avoids columns and service routes.
+**Verification (shadow grader `/tmp/_apex_spvt.py`: 25/25 PASS, plus `ifcopenshell.validate --rules`: clean):**
+- Clash gate: 0 overlaps > 2 mm across all 440 solids (independently re-checked from the IFC)
+- Connectivity: each service forms ONE network reaching its entry (tray west wall, CHW west wall, busway east wall)
+- Coverage: all 9 rows served by all 3 services within 2500 mm (100% of row length ≥ 80%); CHW within 2500 mm of all 4 CRAHs via drops
+- Code: soffit 3800 ≥ 2600 mm headroom; service tops ≤ 3170 mm → 580 mm clearance below 3750 mm sprinkler deflectors (≥ 460 mm); tier gaps tray↔CHW 30 mm, CHW↔busway 16 mm, tray↔busway 360 mm ≥ 300 mm separation rule on Z; CHW tier starts at 2760 mm (clear of the 1800 mm PDU dedicated space); busway hangers at 1400 mm ≤ 1500 mm limit
+- Express rules pass; `py_compile` OK; runtime well under 300 s
 
-## Routing (all overhead, in plenum above the 2600 mm clear line, above sprinklers)
-- Cable tray z[4100,4200], busway z[3300,3450], CHW pipe z[3650,3850] — shared aisle layout (E-W sub-mains at y=4000/6100/9100 + N-S cross-aisle trunk x=11000), vertically separated (tray–busway 650 mm ≥ 300 mm).
-- Entries: tray left wall y=4000, busway right wall y=6100, CHW bottom wall x=11000. One connected network per service.
-- Drops: tray/busway to each row/PDU, CHW to each CRAH; 42 busway supports at 1400 mm centres (≤1500 mm limit).
-
-## Verification (mechanical)
-- Clash gate: 0 hard clashes (>2 mm) vs racks, columns, CRAHs, PDUs, sprinklers.
-- Connectivity gate: 1 component per service; every row within 2500 mm along 100% of its length (all 3 services); CHW within 2500 mm of every CRAH.
-- Schema gate: IFC4, Project→Site→Building→Storey→Space, 840 unique GlobalIds, Pset_DCM_* sets, IfcFurniture/USERDEFINED/"Rack" racks, 2D profile points, placement translations in metres with mm project units.
-- Code compliance: clear-height band z[300,2900] preserved; 460 mm below sprinklers clear; CHW outside the 1800 mm PDU zone; 25.4 mm insulation included in pipe OD.
-- `py_compile` clean; model re-opens and validates with ifcopenshell.
+**Routing summary:** tray main y=1000 mm + per-bay trunks; CHW main y=600 mm + per-bay trunks + north Y-legs to CRAH-N1/N2; busway single east-margin trunk at x=26850 mm (clear of all column X-bands) + full-width row spurs. All corridors clear of the 300 mm columns on the 7200 mm grid offset 150 mm from the tile grid.
