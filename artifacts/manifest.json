@@ -1,7 +1,7 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-12-30T22:04:53Z",
+  "created": "2026-12-30T22:30:42Z",
   "harness": {
     "name": "apex-hermes",
     "model_api": "openai-compatible/nvidia/nemotron-3-ultra-550b-a55b",
@@ -32,7 +32,7 @@
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
       "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
     },
-    "commit": "875030a1263f34ae5c13ab8957b5322cc95f7a54",
+    "commit": "785a66c1e8431ef6a281e416c42a9cd54304620f",
     "dirty": true
   },
   "tasks": {
@@ -929,20 +929,6 @@
       "deleted": [],
       "skipped": []
     },
-    "data-center-site-model": {
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-      "run": "apex-hermes-20261227-200751",
-      "trial": "data-center-site-model__QmoAWcM",
-      "ended": "ok",
-      "reward": 0.0,
-      "tree": "7ad2e0800d4b8dac4d17e183ae868860746f481c5dcd78f5754214a33780ca70",
-      "files": {
-        "app/files/frontier__DCBim__p6_002/submission/model.ifc": "d592193633ff5c5dd1ef88d7f5bef2b4d87b58cc"
-      },
-      "final_message": "0cdf169cb485b401af9f369278ff6ec8dfa7bff3",
-      "deleted": [],
-      "skipped": []
-    },
     "data-hall-mep-routing-offset": {
       "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261228-133303",
@@ -958,16 +944,30 @@
       "skipped": []
     },
     "division-26-specifications": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261230-215106",
       "trial": "division-26-specifications__qHCqJM3",
       "ended": "ok",
       "reward": 0.0,
       "tree": "86c71e822db3de66065158d3f228f150b7f5b272fd7f490950c03b002e313b20",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "filesystem/final_batch4__electrical_task8_electrical_specs__blind/output/submission.zip": "77c08f81cc86c8fbced2d6354eb473607dd7ed74"
       },
       "final_message": "7ddc78b13b2fee3f819d6baa5cbf7c165ae6fcd5",
+      "deleted": [],
+      "skipped": []
+    },
+    "data-center-site-model": {
+      "run": "apex-hermes-20261230-222031",
+      "trial": "data-center-site-model__WW2NYMF",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "86c71e822db3de66065158d3f228f150b7f5b272fd7f490950c03b002e313b20",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "app/files/frontier__DCBim__p6_002/submission/model.ifc": "9bd9398b73f4a4fd1a0a08e9ebc14cc0370770da"
+      },
+      "final_message": "b4ed3a0eca2ca3ce3ff9b3966afec7c760c6d48e",
       "deleted": [],
       "skipped": []
     }
