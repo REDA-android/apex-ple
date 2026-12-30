@@ -1,11 +1,11 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-12-28T15:00:36Z",
+  "created": "2026-12-30T22:04:53Z",
   "harness": {
     "name": "apex-hermes",
-    "model_api": "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b",
-    "tree": "ec522816823bb506797cc9be490fd0f9752a3657df658c8e4db63288dc7034cb",
+    "model_api": "openai-compatible/nvidia/nemotron-3-ultra-550b-a55b",
+    "tree": "86c71e822db3de66065158d3f228f150b7f5b272fd7f490950c03b002e313b20",
     "files": {
       ".devcontainer/devcontainer.json": "100644 a88e065e5692f8f89f51b0e181f670e132b38894",
       ".github/workflows/run_ple.yml": "100644 c2d55ed31264102c71c833ffa12be23bd36b5d76",
@@ -15,7 +15,7 @@
       "HANDOFF.md": "100644 451d7c1d043a7a83ea79b916562ea14b45715f3f",
       "LICENSE": "100644 261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
       "README.md": "100644 29013ea753aca26960be4cd263b2c563961ee5cb",
-      "WRITEUP.md": "100644 276ba791b4dba94f501f61767e4d83c0329af1ff",
+      "WRITEUP.md": "100644 6ca23e7f2b8b5270ba926acda18c83781e86275c",
       "apex.py": "100755 63aa8612e11d9a607aebca8c85f41a73a4f32ab2",
       "eng_toolbox.py": "100644 9c660dd543237d19cea3451a08aebd2f70d4813d",
       "figures/figure1_architecture.png": "100644 f91c18d6a111eeebdaaba4f1d8eba825f67b42e6",
@@ -26,13 +26,13 @@
       "opt_helper.py": "100644 fb5c88ac1427f6032d01ac4125092e1a8aadbf6f",
       "run_ple_codespace.sh": "100644 4cdad07e44ee62f8430efe6be85ed9a45f98a773",
       "serve.py": "100644 33f0ed447fa765c9c104fa64ced683f504d6a04c",
-      "submission.yaml": "100644 19e791490b8bf275bdf013a639b592cd1f134ace",
+      "submission.yaml": "100644 0efa2acaba8f342b0241d9203da1c900fb7faaa5",
       "task_env/__init__.py": "100644 e30e4ee536c1a504b8e9c36a446ebfdf9703ab90",
       "task_env/plugin.yaml": "100644 8c04ee1f503a556332508c006b98f7e8bb8594ec",
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
       "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
     },
-    "commit": "9290d6dd64d910ddd6b86deac4ecd35b2fca805c",
+    "commit": "875030a1263f34ae5c13ab8957b5322cc95f7a54",
     "dirty": true
   },
   "tasks": {
@@ -465,20 +465,6 @@
         "filesystem/ALN-108_PreApplication_Response.docx": "5f7c0f47e826a30b7d5784cf83576ab7f0a8fc5c"
       },
       "final_message": "041e5b441c000a798b670947c780d87c7594c8b5",
-      "deleted": [],
-      "skipped": []
-    },
-    "division-26-specifications": {
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-      "run": "apex-hermes-20261223-060611",
-      "trial": "division-26-specifications__uwq2XmS",
-      "ended": "ok",
-      "reward": 0.0,
-      "tree": "c1e5c675b2b354f977eadc9864c4a176d8e5322131caccdee45db2ab82ac5ba7",
-      "files": {
-        "filesystem/final_batch4__electrical_task8_electrical_specs__blind/output/submission.zip": "3f1c3b1273aa14898fdf996ae46e1125b114d21d"
-      },
-      "final_message": "7cbc329233f53503fd90e312873f2fe55f8d4106",
       "deleted": [],
       "skipped": []
     },
@@ -958,16 +944,30 @@
       "skipped": []
     },
     "data-hall-mep-routing-offset": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261228-133303",
       "trial": "data-hall-mep-routing-offset__4vmpoxh",
       "ended": "ok",
       "reward": 0.0,
       "tree": "ec522816823bb506797cc9be490fd0f9752a3657df658c8e4db63288dc7034cb",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "app/files/dc_model__hall_seed005_d100__mep_routing/output/solution.py": "8f6138e14bbeff2fd22ad871a37b2e0d2221c06e"
       },
       "final_message": "acc9f8ce63b3158d5c66796fbabde39da15a2af6",
+      "deleted": [],
+      "skipped": []
+    },
+    "division-26-specifications": {
+      "run": "apex-hermes-20261230-215106",
+      "trial": "division-26-specifications__qHCqJM3",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "86c71e822db3de66065158d3f228f150b7f5b272fd7f490950c03b002e313b20",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__electrical_task8_electrical_specs__blind/output/submission.zip": "77c08f81cc86c8fbced2d6354eb473607dd7ed74"
+      },
+      "final_message": "7ddc78b13b2fee3f819d6baa5cbf7c165ae6fcd5",
       "deleted": [],
       "skipped": []
     }
