@@ -711,7 +711,7 @@ async def solve(session: taskbridge.Session) -> str:
     if ans and (not _is_transient_rate_error(ans) or _is_transient_rate_error(last_answer)):
       last_answer = ans
 
-  hard_quota_hit = _is_hard_quota_error(last_answer)
+  hard_quota_hit = _is_hard_quota_error(last_answer) or _is_transient_rate_error(last_answer)
   if not hard_quota_hit and _is_repetition_abort(last_answer):
     left = session.time_left()
     if left is None or left > 300:
