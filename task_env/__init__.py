@@ -103,7 +103,7 @@ def _upload(path: str, data: bytes) -> None:
 
 
 def _truncate_stdout(
-    output: str, max_bytes: int = 12288, head_lines: int = 120, tail_lines: int = 80
+    output: str, max_bytes: int = 8192, head_lines: int = 80, tail_lines: int = 50
 ) -> str:
   """Caps large bash stdout sent to the LLM while preserving head + tail context."""
   raw_bytes = len(output.encode("utf-8", "replace"))

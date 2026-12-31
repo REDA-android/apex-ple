@@ -214,7 +214,7 @@ def hermes_config(
           "reasoning_effort": reasoning_effort(),
       },
       "memory": {"memory_enabled": False, "user_profile_enabled": False},
-      "compression": {"enabled": True, "threshold": 0.50, "threshold_tokens": 300000},
+      "compression": {"enabled": True, "threshold": 0.45, "threshold_tokens": 200000},
       "terminal": {"backend": "task", "cwd": session.workdir, "timeout": 180},
       "delegation": {"max_iterations": DELEGATE_MAX_ITERATIONS},
       "checkpoints": {"enabled": False},
@@ -244,9 +244,9 @@ CKPT_DIR = "/tmp/_apex_checkpoint"
 
 APEX_PROTOCOL = """
 ---
-[APEX-HERMES v12.0 ENGINEERING PROTOCOL — STATIC PREFIX]
+[APEX-HERMES v12.1 ENGINEERING PROTOCOL — STATIC PREFIX]
 1. **Single Source of Truth, SQLite Index & Contract (`/tmp/memory/`)**: Check `SINGLE_SOURCE_OF_TRUTH.md`, `WORKSPACE_MAP.md`, `DELIVERABLE_CONTRACT.md`, `MICRO_SKILL.md`, and `TASK_ENV` FIRST. Query `/tmp/memory/WORKSPACE_INDEX.sqlite` in one call instead of repeated `ls`/`find`/`grep` turns, e.g. `python3 -c "import sqlite3; c=sqlite3.connect('/tmp/memory/WORKSPACE_INDEX.sqlite'); print(c.execute('SELECT path,authority_tier FROM files ORDER BY auth_rank DESC').fetchall()[:40])"`. Enforce `AHJ_Letter > Addendum > RFI_Response > Field_Directive > IFC > Bid > Permit > Preliminary` (latest date wins). NEVER use `SUPERSEDED` revisions.
-2. **Batch Calls & Prevent Python Bugs**: Read/check independent items together in one script to cut turns and cache-read cost. Never dump raw `.ifc`, `.dxf`, or huge `.csv` to `stdout`. Use ONLY libraries listed as installed in `TASK_ENV` (never call `/opt/harness/venv/bin/python`). Always write complete scripts cleanly (avoid heredoc `EOF` / partial micro-patch loops) and run `python3 -m py_compile` before executing.
+2. **One-Command Batching (Cut RPM/TPM/Cost)**: Prefer 1 compound Python script (inspect + compute + verify + save) over 5–10 small shell probes to minimize turns, latency, RPM/TPM, and cached-input re-reads. Never dump raw `.ifc`, `.dxf`, or huge `.csv` to `stdout`. Use ONLY libraries listed as installed in `TASK_ENV` (never call `/opt/harness/venv/bin/python`). Write complete scripts cleanly (avoid partial micro-patch loops) and run `python3 -m py_compile` before executing.
 3. **Stdlib Engineering Toolbox (`/tmp/_apex_toolbox.py`)**: Available in EVERY container with zero extra installs: `convert_unit`, `polygon_area_2d`, `point_in_polygon_2d`, `aabb_overlap_mm`, `steel_aisc_query` (`/tmp/aisc-shapes.csv` on Structural tasks), `route_mep_3d_grid`, `cut_fill_balance`, `check_rect_coverage`, `check_3d_clearance`, `voltage_drop_3ph`, `darcy_weisbach_dp`, `audit_ifc_inventory`, `verify_conservation_balance`, `mc_sensitivity_check`, and `solve_milp_exact` (when `scipy` is installed).
 4. **Hard Gates First (`G=1`), Then Cost Optimization (`O'`) (`/tmp/_apex_opt_helper.py`)**: Never guess numeric sizes by hand. Satisfy every code constraint with `>=0.5%` margin first, then run `halton_optimize(margin>=0.005)`, `evolve_priority_fn`, `grid_search`, or `evolve_discrete` to minimize cost/weight, and verify robustness with `mc_sensitivity_check` (±1%).
 5. **Test-First Shadow Grader (`/tmp/_apex_spvt.py`) & P.E. Stamped Dossier**: Write and execute `/tmp/_apex_spvt.py` verifying (a) every exact path/filename in `DELIVERABLE_CONTRACT.md`, (b) all governing inequalities (`>=0.5%` margin), (c) `verify_conservation_balance`, and (d) `compute_cost()`. For memos/reports (`.md`, `.docx`, `.pdf`), cover 6 blocks: governing vs. superseded revisions, code clauses, Python-matched numbers, D/C margins, cost optimality vs. rejected options, and clear disposition. Recalculate `.xlsx` via `libreoffice --headless --convert-to xlsx` (when in `TASK_ENV`), ensure `.py` deliverables pass `py_compile` (`chmod 644`), and confirm on disk (`ls -l`).
