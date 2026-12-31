@@ -1,11 +1,11 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-12-31T00:57:57Z",
+  "created": "2026-12-30T22:30:42Z",
   "harness": {
     "name": "apex-hermes",
-    "model_api": "openai-compatible/qwen/qwen4-35b-a3b",
-    "tree": "3237099b23aa081ed46b9d1baaee8ece794276ff34e77587f9c69d7030e19e8a",
+    "model_api": "openai-compatible/nvidia/nemotron-3-ultra-550b-a55b",
+    "tree": "86c71e822db3de66065158d3f228f150b7f5b272fd7f490950c03b002e313b20",
     "files": {
       ".devcontainer/devcontainer.json": "100644 a88e065e5692f8f89f51b0e181f670e132b38894",
       ".github/workflows/run_ple.yml": "100644 c2d55ed31264102c71c833ffa12be23bd36b5d76",
@@ -26,13 +26,13 @@
       "opt_helper.py": "100644 fb5c88ac1427f6032d01ac4125092e1a8aadbf6f",
       "run_ple_codespace.sh": "100644 4cdad07e44ee62f8430efe6be85ed9a45f98a773",
       "serve.py": "100644 33f0ed447fa765c9c104fa64ced683f504d6a04c",
-      "submission.yaml": "100644 e5074a61b6a879cee8c77dc107aa48188a19d028",
+      "submission.yaml": "100644 0efa2acaba8f342b0241d9203da1c900fb7faaa5",
       "task_env/__init__.py": "100644 e30e4ee536c1a504b8e9c36a446ebfdf9703ab90",
       "task_env/plugin.yaml": "100644 8c04ee1f503a556332508c006b98f7e8bb8594ec",
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40",
       "thinking_patch.py": "100644 32ed33970c9f5894dc4b3734994555b00dac11b0"
     },
-    "commit": "d06018f80ae148938c4579e17ca4d664124f19db",
+    "commit": "785a66c1e8431ef6a281e416c42a9cd54304620f",
     "dirty": true
   },
   "tasks": {
@@ -47,6 +47,20 @@
         "filesystem/final_batch4__structural_task5_wind_diaphragm_shear__blind/output/submission.zip": "0db5275adc324e3931ae3e6e608965a9717d3ccf"
       },
       "final_message": "013e12d1834769ccec6085939c9456498929b656",
+      "deleted": [],
+      "skipped": []
+    },
+    "data-hall-mep-routing": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "run": "apex-hermes-20261220-013902",
+      "trial": "data-hall-mep-routing__JmjKjNR",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "5e2a5d068c719d82708293de1c6e824223e4dc859f546848b0e5f7e53d8bc283",
+      "files": {
+        "app/files/dc_model__hall_seed000_d000__mep_routing/output/solution.py": "e4021a66b8cf04b0c745ac929f1658023b0380eb"
+      },
+      "final_message": "99a98e1692f7b984949521d42da7ed17305a1149",
       "deleted": [],
       "skipped": []
     },
@@ -944,28 +958,16 @@
       "skipped": []
     },
     "data-center-site-model": {
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "apex-hermes-20261230-222031",
       "trial": "data-center-site-model__WW2NYMF",
       "ended": "ok",
       "reward": 0.0,
       "tree": "86c71e822db3de66065158d3f228f150b7f5b272fd7f490950c03b002e313b20",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "app/files/frontier__DCBim__p6_002/submission/model.ifc": "9bd9398b73f4a4fd1a0a08e9ebc14cc0370770da"
       },
       "final_message": "b4ed3a0eca2ca3ce3ff9b3966afec7c760c6d48e",
-      "deleted": [],
-      "skipped": []
-    },
-    "data-hall-mep-routing": {
-      "run": "apex-hermes-20261231-004314",
-      "trial": "data-hall-mep-routing__jswEybt",
-      "ended": "ok",
-      "reward": 0.0,
-      "tree": "3237099b23aa081ed46b9d1baaee8ece794276ff34e77587f9c69d7030e19e8a",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-      "files": {},
-      "final_message": "bdc043fdd9fff7d095af918255b648eb2a32a257",
       "deleted": [],
       "skipped": []
     }
