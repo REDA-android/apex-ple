@@ -23,7 +23,7 @@ On the 29 public dev tasks (**29/29** directories exported and **29/29** recorde
 3. **Runtime-Tested Gatekeeper, Auto-Heal & Recovery (`_run_gate_and_spvt`)**: Audits workspace, `/app/output/`, and deliverable `.zip` archives for formula errors, `XLSX_UNCACHED_FORMULA` (zero-token LibreOffice auto-heal), XML `NaN`/`Inf`, template sheet mismatches, `TBD`/`TODO` leaks, corrupt `.dxf`/`.pdf`/`.docx`/`.ifc`, `.py` AST syntax errors (`PY_SYNTAX_ERROR`), `MISSING_REQUIRED_DELIVERABLE`, and `FILE_MUTATION_FAILED`. Recovers from stream repetition (`rep_recover`), blank truncated-thinking replies (`empty_recover`), and transient RPM limits (`65s/120s/180s` backoff), while short-circuiting immediately on hard daily quota exhaustion (`hard_quota_hit`).
 4. **Abs-Path Checkpoint & L3 Task-First Independent Review (`arXiv:2610.34577v1`)**: Backs up verified deliverables—including `/app/output/...` mapped via `__abs__/<sha1>_<name>`—to `/tmp/_apex_checkpoint`, then runs a zero-context **Task-First** PE audit on rubric/narrative deliverables (via `WORKSPACE_INDEX.sqlite` and `/tmp/_apex_redteam.py`) with non-shrinking `final_message.md` preservation and rollback on regression.
 
-![APEX-HERMES v12.0 Architecture](figures/figure1_architecture.png)
+![APEX-HERMES v12.0 Architecture](https://raw.githubusercontent.com/REDA-android/apex-ple/main/figures/figure1_architecture.png)
 
 ---
 
@@ -46,9 +46,9 @@ Real CI diagnostics surfaced **ten concrete engineering bugs** fixed across v10.
 | Civil | 9 / 9 | 0.2168 | `footing-settlement-verification` **`0.4355`**, `fill-compaction-acceptance` `0.3148` |
 | `rubric` / `checks-judge` / `checks` | 14 / 3 / 12 | 0.3026 / 0.1779 / 0.1227 | Deterministic `checks` expose strict contract/geometry gates |
 
-![Task Score Distribution and Measured CI Runs](figures/figure2_pareto.png)
+![Task Score Distribution and Measured CI Runs](https://raw.githubusercontent.com/REDA-android/apex-ple/main/figures/figure2_pareto.png)
 
-![Dev-Set Score Breakdown by Discipline and Grading Mode](figures/figure3_breakdown.png)
+![Dev-Set Score Breakdown by Discipline and Grading Mode](https://raw.githubusercontent.com/REDA-android/apex-ple/main/figures/figure3_breakdown.png)
 
 ---
 
